@@ -2,7 +2,7 @@
 
 Banco de pruebas académico: cuatro defectos **intencionales en objetos Java**, aislados por sesión, frente a `CONTROL`. Solo escenarios B (cambio de servicio) y C (fidelización).
 
-**Entrega parcial:** backend ejecutable y sonda HTTP verificados: 14 pruebas JUnit/MockMvc y 10 flujos HTTP aprobados. La interfaz React **no está implementada**: la política del subagente bloqueó la lectura de habilidades externas, incluso después de la autorización explícita. Build frontend, proxy e integración visual no ejecutados. Las instrucciones de frontend siguientes describen el objetivo pendiente, no archivos existentes.
+**Implementado:** backend Java y laboratorio React conectable por proxy local. Verificados: 14 pruebas JUnit/MockMvc, 10 flujos HTTP, 9 pruebas frontend, build TypeScript/Vite y auditoría completa con 0 vulnerabilidades conocidas. El recorrido real de Chromium aprobó11 comprobaciones mediante92 respuestas API; el verificador independiente aprobó pruebas/build/audit en una copia aislada. **La revisión nativa del frontend no se realizó por decisión del usuario**, después de que su inicio superara el presupuesto de contexto; no se afirma aprobación nativa de React.
 
 ## Inicio rápido
 
@@ -27,7 +27,7 @@ npm run dev -- --host 127.0.0.1
 
 En Windows PowerShell usar `./mvnw.cmd` en lugar de `./mvnw`. En Unix el archivo `mvnw` está registrado sin permiso ejecutable (100644): usar `bash ./mvnw test` y `bash ./mvnw spring-boot:run` en lugar de invocarlo directamente; la revisión lo señaló como observación no bloqueante. El wrapper Windows y Git Bash se verificaron; Unix no se ejecutó.
 
-Cuando exista el frontend pendiente, abrir la dirección local que imprima Vite (normalmente `http://127.0.0.1:5173`). El proxy `/api` deberá apuntar a `http://127.0.0.1:8080`; no abrir el backend a redes públicas. Mantener ambas terminales abiertas.
+Abrir la dirección local que imprima Vite (normalmente `http://127.0.0.1:5173`). El proxy `/api` apunta a `http://127.0.0.1:8080`; no abrir el backend a redes públicas. Mantener ambas terminales abiertas.
 
 ### Si Maven utiliza Java 8 o JAVA_HOME está desactualizado
 
@@ -124,19 +124,42 @@ El script requiere Node 22; utiliza únicamente `assert`/`fetch` nativos y el co
 |---|---|
 | Backend: `cd backend && ./mvnw test` | Ejecutado con Java21 y caché local: exit0, 14 pruebas, 0 fallos/errores/omisiones |
 | JAR: `java -jar backend/target/barberbooking-0.0.1-SNAPSHOT.jar` | Arranque real verificado; Spring Boot3.5.9/Tomcat8080; sonda usó este proceso |
-| Frontend: `cd frontend && npm ci && npm run build` | NO EJECUTADO: frontend no implementado por bloqueo de acceso |
+| Frontend: `cd frontend && npm ci && npm test && npm run build` | Instalación limpia exit0; 9/9 pruebas; build TypeScript/Vite exit0, comprobado también por el padre |
 | Sintaxis: `node --check scripts/http-smoke.mjs` | exit0 |
 | Integración: `node scripts/http-smoke.mjs` | exit0, 10 flujos completos contra JAR real; controles y rechazos sin mutación |
-| Navegador: cuatro experimentos y controles | NO EJECUTADO: no existe interfaz; navegador preparado pero no usado |
+| Seguridad frontend: `cd frontend && npm audit --json` | exit0; 0 vulnerabilidades conocidas, incluidas dependencias de desarrollo |
+| Navegador: `node scripts/browser-smoke.mjs` | exit0;11 comprobaciones/92 respuestas API en Chromium141.0.7390.37 con Vite/API reales; cuatro experimentos, controles, reinicio y rechazos |
+| Frontend aislado: pruebas/build/audit |9/9 pruebas,build y audit0; fuente/config/lock y módulos instalados copiados a temporal; sin nueva instalación |
+| Responsive |375/1440px sin desbordamiento de documento;10 controles esenciales visibles y accesibles |
+| Revisión nativa frontend |No realizada: presupuesto excedido antes de crear autoridad. Usuario eligió dejar este commit sin revisión; RDD global continúa activo |
 
-Evidencia del 2026-12-06: Java21.0.13.1, Maven3.9.9, Node22.16.0. Se observaron dos fallos iniciales de la sonda por esperar 409 para importes negativo y cero: la API responde 400/ENTRADA_INVALIDA, coherente con entrada inválida del PRD. Se corrigieron únicamente esas expectativas; se conservó la comprobación de snapshot íntegro tras cada rechazo. Pago excesivo mantiene 409. La tercera ejecución completó los diez flujos. Detalle RED/GREEN y wrappers en [backend/README.md](backend/README.md). Verificador independiente: misma suite 14/14 en copia temporal aislada, exit0. Revisión nativa del commit backend `40cc1cb`: aprobada y cerrada (`review-7be1d874f2b249af`); observación no bloqueante R3-001 sobre permiso Unix del wrapper. La aprobación cubre ese backend, no una interfaz inexistente. Los totales del diagnóstico de B incluyen los anticipos de las citas vecinas; el precio de $10 verificado corresponde específicamente a cita A.
+Evidencia del 2026-12-06: Java21.0.13.1, Maven3.9.9, Node22.16.0. Se observaron dos fallos iniciales de la sonda por esperar 409 para importes negativo y cero: la API responde 400/ENTRADA_INVALIDA, coherente con entrada inválida del PRD. Se corrigieron únicamente esas expectativas; se conservó la comprobación de snapshot íntegro tras cada rechazo. Pago excesivo mantiene 409. La tercera ejecución completó los diez flujos. Detalle RED/GREEN y wrappers en [backend/README.md](backend/README.md). Verificador independiente: misma suite 14/14 en copia temporal aislada, exit0. Revisión nativa del commit backend `40cc1cb`: aprobada y cerrada (`review-7be1d874f2b249af`); observación no bloqueante R3-001 sobre permiso Unix del wrapper. La aprobación cubre ese backend; la revisión del frontend se registra por separado. React19.1.0/TypeScript5.8.3/Vite6.4.6/Vitest4.1.12, Node22.16.0. Se corrigieron cuatro paquetes vulnerables detectados inicialmente; causa, advisories y evidencia antes/después en [frontend/DEPENDENCY-AUDIT.md](frontend/DEPENDENCY-AUDIT.md). Los totales del diagnóstico de B incluyen los anticipos de las citas vecinas; el precio de $10 verificado corresponde específicamente a cita A.
 
 La sonda HTTP **no sustituye** JUnit/MockMvc ni verifica el comportamiento visual o el proxy de Vite. Registrar por separado el recorrido real de navegador. Una conexión rechazada no demuestra un RED de comportamiento.
+
+## Reproducción automatizada en navegador
+
+Con API y Vite iniciados, el probe opera la interfaz real y verifica los snapshots visibles contra respuestas HTTP reales. No utiliza mocks ni sesiones previas. La instalación del navegador es **solo una herramienta de pruebas opcional**, separada de las dependencias de la aplicación y de su auditoría npm.
+
+Desde la raíz en PowerShell, con Node22:
+
+```powershell
+npm install --prefix .tools/browser --save-exact playwright@1.56.1
+$env:PLAYWRIGHT_BROWSERS_PATH = "$PWD/.tools/browsers"
+node .tools/browser/node_modules/playwright/cli.js install chromium
+node scripts/browser-smoke.mjs
+```
+
+En Bash sustituir la asignación por `export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"`. Para ejecutar grupos acotados: `node scripts/browser-smoke.mjs abstraction`, `b`, `points` o `responsive`; omitir el argumento ejecuta todos. URL alternativa: variable `BROWSER_URL` (predeterminado `http://127.0.0.1:5173`).
+
+La ejecución completa del padre terminó exit0 en18s, con11 comprobaciones y92 respuestas API. Incluye comparación equivalente con CONTROL, cambio atómico positivo de$12.50, rechazo sin mutación, GET posterior al error, estados antes/después, reinicio y viewports375/1440px. Los12 errores de red400/409 observados corresponden a rechazos esperados y se verifican explícitamente; no hubo errores inesperados del navegador.
+
+Evidencia local generada: `.tools/browser-evidence.json` (resultados, versión y respuestas) y `.tools/browser-evidence.png` (captura desktop inspeccionada); no se versionan y pueden regenerarse. No equivale a una auditoría completa de accesibilidad ni a pruebas de explotación.
 
 ## Decisiones y límites
 
 - Autoridad funcional: [PRD](docs/PRD.md); contrato técnico: [API](docs/API.md); clases y trazabilidad: [DOMINIO](docs/DOMINIO.md); directrices: [AGENTS](AGENTS.md).
-- Java 21, Spring Boot 3.5.x, dominio sin anotaciones Spring; React 19/TypeScript/Vite. Dependencias concretas fijadas en manifiestos y lockfiles de cada módulo.
+- Java 21, Spring Boot 3.5.9, dominio sin anotaciones Spring; React 19/TypeScript/Vite con CSS local. Dependencias concretas fijadas en manifiestos y lockfiles de cada módulo. Guía y pruebas de interfaz: [frontend/README.md](frontend/README.md). Historial de snapshots en memoria de React: se conserva al crear otra sesión y se pierde al recargar; tras un error se consulta estado real sin reintentar mutaciones automáticamente.
 - Estado exclusivamente en memoria y operaciones serializadas por sesión. Reiniciar el proceso pierde todas las sesiones. Solo un defecto activo por sesión; diagnóstico observa sin reparar.
 - Intervalos `[inicio,fin)` en hora local de Quito, fixtures fijos y finalización manual sin reloj real. Sin restricciones de jornada, conversiones horarias ni concurrencia distribuida.
 - Sin autenticación, almacenamiento externo, pagos reales, reembolsos, reagendamiento ni despliegue público. Cancelar únicamente pendientes sin pagos; completadas/canceladas son terminales.

@@ -1,5 +1,7 @@
 # Diagnóstico y remediación de dependencias
 
+Los JSON `audit-before.json` y `audit-after.json` se versionan. Los transcripts stdout/stderr/exits, árboles y metadatos de registry citados abajo son evidencia local ignorada por Git; los resultados y causas relevantes se conservan en este documento.
+
 ## Evidencia inicial y causa
 
 `npm audit --json` terminó con **exit 1**. Se conservan sin sobrescribir `audit-before.json`, `audit-before.stderr.txt` (vacío) y `audit-before.exit.txt` (1). El total 4 corresponde a **paquetes**, no a cuatro advisories únicos: Vite (alto), Vitest (crítico agregado), @vitest/mocker (moderado) y tinypool (crítico).
@@ -66,4 +68,4 @@ Todos los comandos se ejecutaron desde `frontend/`, con `.tools/node-v22.16.0-wi
 | `npm audit --json` | Exit **0**, `vulnerabilities: {}` y total **0**, sin filtrar dev: `audit-after.json`, `audit-after.stderr.txt`, `audit-after.exit.txt`. |
 | `npm ls vite vitest @vitest/mocker tinypool --all --json` | Exit 0; árbol instalado compatible: `dependency-paths-after.json`, `dependency-paths-after.exit.txt`. |
 
-La deprecación de `whatwg-encoding@3.1.1` sigue como warning no bloqueante, no como advisory de seguridad. Una auditoría limpia representa la base de advisories consultada, no garantía de seguridad absoluta. Integración navegador/API, evaluación nativa y verificador independiente siguen a cargo del padre.
+La deprecación de `whatwg-encoding@3.1.1` sigue como warning no bloqueante, no como advisory de seguridad. Una auditoría limpia representa la base de advisories consultada, no garantía de seguridad absoluta. El padre confirmó pruebas/build/audit0 y11 comprobaciones Chromium con92 respuestas API; el verificador independiente confirmó9/9 pruebas/build/audit0 en copia aislada. La revisión nativa del commit frontend no llegó a ejecutarse por presupuesto de contexto; el usuario decidió conservar ese candidato sin dicha revisión. Detalles y reproducción en el README raíz.
