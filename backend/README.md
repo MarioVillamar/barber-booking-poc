@@ -107,3 +107,34 @@ y arranque real del JAR/servidor; aquí HTTP se verificó mediante MockMvc.
 Sin test exhaustivo de combinaciones arbitrarias ni concurrencia distribuida.
 Las advertencias Mockito/Byte Buddy de auto-attach son del entorno de pruebas,
 no errores ni dependencias de ejecución.
+
+## Modo APLICACION (escenario UNICO)
+
+Añadido el 2026-12-06 (L16, contrato en [API](../docs/API.md)): una sesión que compone
+varios defectos para la aplicación de cliente. Los modos aislados y CONTROL no cambian.
+Validación: `APLICACION` solo con `UNICO` y `UNICO` solo con `APLICACION`; otra
+combinación responde 400 `{codigo,mensaje}`.
+
+| Experimento | En APLICACION | Dónde se compone (`SesionExperimento`) |
+|---|---|---|
+| EXP-01 ABSTRACCION | Sí: `FidelizacionPorReserva` en los tres clientes | `fixtureUnico()` |
+| EXP-02 ENCAPSULAMIENTO | Sí: toda cita es `CitaExpuesta`; cambio por `setServicio` | `reservarInterno()`, `cambiar()` |
+| EXP-03 HERENCIA | Sí: BASICO es `ServicioBasicoDefectuoso extends ServicioPremium` | `servicio()` |
+| EXP-04 POLIMORFISMO | **No** | — |
+
+EXP-04 no se compone porque, al acreditar al reservar (EXP-01), `alCompletar` no
+vuelve a acreditar y la constante 3 de `FidelizacionConstante` nunca se ejecutaría.
+Decisión del usuario: mantener las definiciones; EXP-04 se demuestra solo en su modo
+aislado y en sus pruebas. Sin lógica de defecto nueva ni copias de clases.
+
+Fixture UNICO: `cliente-a` Lucía Andrade (sin citas ni puntos), `cliente-b` Mateo Quiroga
+y `cliente-c` Valentina Rojas; `barbero-1`. `cita-1` (cliente-b) y `cita-2` (cliente-c):
+básico 10:30 y 11:00 del 2026-01-15, pagado 5.00 y confirmado, creadas por la misma ruta
+interna que las reservas (el modelo les acredita 3 puntos). El diagnóstico sigue siendo
+válido (texto «esperado» genérico) aunque el frontend no lo muestra.
+
+Pruebas: `AplicacionTest` (8): creación y combinaciones inválidas sin alterar estado,
+fixture, 3 puntos al reservar y conservados al cancelar, dos canceladas y un canje
+(6→1), cambio a premium sin pago adicional (10.00, 30/90 min, pagado 5.00) y
+completar tras saldo sin puntos extra, premium directo 409 sin cambios, reinicio y
+aislamiento. Suite total: 22 pruebas.
