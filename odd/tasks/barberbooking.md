@@ -14,7 +14,7 @@ S6. "No amplíes el alcance funcional definido en el PRD." "No introduzcas bases
 - T1 | S1,S6 | parent inline | done | Design and fixed docs/API.md contract; local Java21/Node22/Maven downloaded successfully; baseline commit recorded in L5.
 - T2 | S2,S3,S6 | gentle-ai-worker backend (parallel independent unit, >100 lines) | done | Commit 40cc1cb3f76658ca92a950234c0237ceac6339e3; parent and isolated verifier 14/14; live HTTP 10/10; native review approved and acknowledged (L9).
 - T3 | S4,S6 | gentle-ai-worker frontend (parallel independent unit against fixed contract, >100 lines) | blocked | Frontend worker skill-path access still denied after explicit human grant; no files changed. Awaits runtime recognition of exact five authorized skill paths; commit pending.
-- T4 | S1-S6 | parent inline + independent verify for environment/dependencies risk item 5 | pending | HTTP probe and honest README verified; frontend build/proxy/browser acceptance awaits T3. Documentation/probe slice commit pending.
+- T4 | S1-S6 | parent inline + independent verify for environment/dependencies risk item 5 | pending | HTTP probe and honest README verified; frontend build/proxy/browser acceptance awaits T3. Documentation/probe slice commit 154af36a733b0ec1471f7ed4419a112765720d42; medium/under_budget, reviewDue false. Frontend acceptance remains pending.
 
 ## Log
 L1. Original request (verbatim):
