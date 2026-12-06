@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local command transcripts and registry metadata; summaries and raw audits are versioned.
+*.stdout.txt
+*.stderr.txt
+*.exit.txt
+dependency-paths-*.json
+metadata-*.json
