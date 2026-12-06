@@ -13,7 +13,7 @@ Leer `docs/PRD.md` antes de implementar. Es la fuente de verdad de reglas, supue
 - Una aplicación local, monolítica, sin autenticación, despliegue productivo, microservicios ni arquitectura distribuida. Vite proxy hacia backend local; no abrir el backend a redes públicas.
 
 ## Diseño experimental obligatorio
-Implementar los cuatro experimentos definidos en el PRD como variantes aisladas: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Solo un defecto activo por sesión. No mezclar fallos ni introducir errores adicionales para forzar resultados. El modo CONTROL protege las reglas y sirve de comparación, no constituye otro producto.
+Implementar los cuatro experimentos definidos en el PRD como variantes aisladas: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Solo un defecto activo por sesión. No mezclar fallos ni introducir errores adicionales para forzar resultados. El modo CONTROL protege las reglas y sirve de comparación, no constituye otro producto. Excepción decidida por el usuario (2026-12-06): la sesión `APLICACION` que usa la app del cliente compone los objetos de EXP-01, EXP-02 y EXP-03 sin introducir lógica defectuosa nueva; las variantes aisladas y CONTROL se mantienen para pruebas y comparación (ver PRD §8).
 
 - Abstracción: acreditar por reserva pendiente y no por prestación completada y pagada.
 - Encapsulamiento: permitir sustituir el servicio de una cita confirmada sin actualizar sus condiciones asociadas.
@@ -65,5 +65,5 @@ Usar `BigDecimal` con escala 2 para USD, `LocalDateTime` para intervalos locales
 - Backend: `cd backend && ./mvnw test` y `./mvnw spring-boot:run` (Windows: `mvnw.cmd`).
 - Frontend: `cd frontend && npm ci && npm run build`; desarrollo: `npm run dev`.
 - Los cuatro experimentos reproducen los resultados del PRD y sus controles; las pruebas de caracterización pasan al confirmar el fallo previsto, no se deja la suite roja intencionalmente.
-- React permite seleccionar experimento, reiniciar datos, ejecutar acciones y comparar esperado/observado. El README contiene instrucciones de ejecución, versiones y evidencia real. No afirmar que una prueba pasó sin ejecutarla.
+- React es la app del cliente (PRD §8): reservar, pagar, cambiar servicio, cancelar, atención simulada y canje sobre la sesión `APLICACION`, con restablecimiento de datos. La comparación esperado/observado y CONTROL viven en las pruebas automáticas y la guía. El README contiene instrucciones de ejecución, versiones y evidencia real. No afirmar que una prueba pasó sin ejecutarla.
 - No ampliar alcance ni modificar reglas para hacer pasar pruebas. Si surge una decisión no cubierta, documentar el supuesto; pedir confirmación si cambia el resultado de negocio.

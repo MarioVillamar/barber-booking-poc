@@ -168,7 +168,7 @@
       </div>
       <details>
         <summary>Qué pulsar en React · EXP-01</summary>
-        <p>Modo ABSTRACCION → Crear sesión. Cliente A, básico, inicio 2026-01-16 10:00 → Reservar → seleccionar la nueva cita → Cancelar. Repetir cinco veces en el mismo horario liberado. Ver 5 puntos → Canjear recompensa → ver 0 puntos, 1 recompensa y RN-04. Crear CONTROL/C y repetir: 0 y rechazo.</p>
+        <p>Abrir la app y usarla como Lucía (empieza con 0 puntos). En Reservar elegir un corte básico (p. ej. 16 ene 10:00) → Reservar: Mis puntos ya muestra 3 sin pagar ni recibir servicio. En Mis citas → Cancelar: los 3 puntos siguen. Repetir con otro básico → 6 puntos → Canjear. La comparación con CONTROL (0 puntos y canje rechazado) no está en la app: se ve en las pruebas JUnit y en <code>scripts/http-smoke.mjs</code>.</p>
       </details>
     </section>
 
@@ -194,7 +194,7 @@
       <p><strong>Impacto:</strong> dos vecinos afectados y 60 min sin reserva. Los $25 son ingreso potencial no percibido <em>antes</em> de completar; después, diferencia de precio en una prestación <strong>simulada</strong>, no prueba de pérdida contable real.</p>
       <details>
         <summary>Qué pulsar y por qué puede completar</summary>
-        <p>ENCAPSULAMIENTO → Crear sesión (B automático) → cita-1 → Nuevo servicio Premium, pago adicional vacío → Cambiar servicio. Revisar diagnóstico y agenda. Monto 5.00 → Registrar pago → Completar. Comparar con nueva sesión CONTROL/B y el mismo cambio rechazado.</p>
+        <p>En la app, como Lucía: Reservar un básico el 15 ene a las 10:00 → en Mis citas pagar el anticipo y confirmar → Cambiar servicio a Premium sin pago adicional: la cita queda en premium por $10 y solo 30 min bloqueados. Pagar el saldo → Simular atención: completada como premium por $10. Reservar un premium directo a las 10:00 se rechaza: la agenda sí protege la reserva directa. El mismo cambio en CONTROL (rechazado, sin mutación) se comprueba en las pruebas, no en la app.</p>
         <p>En <code>application/SesionExperimento.java</code>, el caso de uso llama <code>expuesta.setServicio(nuevo)</code>. En <code>domain/Cita.java</code>, completar compara el pago con el <em>precio registrado</em>, que sigue en $10. No se añadió otro defecto para forzar el resultado.</p>
       </details>
     </section>
@@ -215,7 +215,7 @@
       </div>
       <details>
         <summary>Qué pulsar en React · EXP-03</summary>
-        <p>HERENCIA → Crear sesión. Las dos citas básicas ya están pagadas y confirmadas. Seleccionar cita-1 → Completar (3 puntos); cita-2 → Completar (6) → Canjear recompensa (1 y 1 recompensa). CONTROL/C empieza vacío: reservar dos básicos contiguos, pagar 10.00 y confirmar cada uno; completar ambos deja 2 y el canje rechaza.</p>
+        <p>En la app, como Lucía: reservar un básico → Mis puntos muestra 3 (el básico hereda el cálculo del premium); cancelar y reservar otro → 6 → Canjear: queda 1 punto y una recompensa. Aquí la acreditación ocurre al reservar (EXP-01 compuesto en la app); el modo aislado HERENCIA, donde se acredita al completar, y CONTROL (2 puntos, canje rechazado) se comprueban en las pruebas JUnit y en <code>scripts/http-smoke.mjs</code>.</p>
       </details>
     </section>
 
@@ -239,23 +239,23 @@
         <summary>Referencia correcta y clics · EXP-04</summary>
         <p class="source">Línea exacta del control · <code>backend/src/main/java/com/barberbooking/domain/Fidelizacion.java</code></p>
         <pre tabindex="0" aria-label="Despacho correcto en el control"><code data-source="backend/src/main/java/com/barberbooking/domain/Fidelizacion.java">        registrar(cita, cita.servicio().calcularPuntos());</code></pre>
-        <p>POLIMORFISMO → Crear sesión → completar cita-1 y cita-2 → Canjear recompensa. Repetir el control equivalente de EXP-03. No usar <code>ServicioBasicoDefectuoso</code> en este experimento: la jerarquía aquí es correcta.</p>
+        <p>EXP-04 no es visible en la app: al acreditar al reservar, esta constante nunca se ejecuta (decisión del usuario). Se explica con el código anterior y se demuestra en el modo aislado POLIMORFISMO (completar dos básicos pagados → 6 puntos → canje) mediante las pruebas JUnit y <code>scripts/http-smoke.mjs</code>. No usar <code>ServicioBasicoDefectuoso</code> en este experimento: la jerarquía aquí es correcta.</p>
       </details>
     </section>
 
     <section id="cierre" data-seconds="35" aria-labelledby="cierre-title">
       <div class="section-head"><h2 id="cierre-title">8. Demostrar, comparar, concluir</h2><span class="time">4:25–5:00 · 35 s</span></div>
-      <p><strong>Demo breve sugerida:</strong> preparar previamente las sesiones; mostrar en vivo solo el cambio de EXP-02 y su rechazo en CONTROL. Los otros recorridos completos están en los desplegables: no intentar todos los clics dentro de cinco minutos.</p>
+      <p><strong>Demo breve sugerida:</strong> con la app ya iniciada, mostrar en vivo solo el cambio de EXP-02 y, si queda tiempo, el canje de EXP-01/03. Los otros recorridos están en los desplegables: no intentar todos los clics dentro de cinco minutos. La comparación con CONTROL no se hace en la interfaz.</p>
       <ol>
-        <li>Abrir React en <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a> con API/Vite ya iniciados. Elegir ENCAPSULAMIENTO → <strong>Crear sesión</strong>.</li>
-        <li>En cita-1, Premium y pago adicional vacío → <strong>Cambiar servicio</strong>. Mostrar precio, tiempos, pagos y reglas del diagnóstico.</li>
-        <li>Elegir CONTROL y B → <strong>Crear sesión</strong> → repetir: rechazo sin mutación. El historial conserva los snapshots de la API. <strong>Reiniciar sesión actual</strong> restaura el fixture si se necesita repetir.</li>
+        <li>Abrir React en <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a> con API/Vite ya iniciados y usarla como Lucía: reservar un básico el 15 ene a las 10:00, pagar el anticipo y confirmar.</li>
+        <li>En Mis citas → <strong>Cambiar servicio</strong> a Premium sin pago adicional: mostrar premium por $10 con solo 30 min bloqueados; pagar el saldo y <strong>Simular atención</strong>. Luego, EXP-01/03: reservar y cancelar dos básicos → 6 puntos → canjear.</li>
+        <li>CONTROL no está en la app: la comparación (cambio rechazado sin mutación, 0 puntos) se muestra con las pruebas JUnit o <code>scripts/http-smoke.mjs</code>; EXP-04 se explica con el código de la sección 7. <strong>Restablecer datos de demostración</strong> restaura el estado si se necesita repetir.</li>
       </ol>
       <p class="thesis"><strong>Cierre:</strong> hipótesis → causa en objetos → regla de negocio violada → impacto → comparación CONTROL. Compilar no garantiza un buen modelo: las invariantes deben quedar protegidas por el diseño.</p>
       <details>
         <summary>Fuentes, evidencia previa y límites</summary>
         <p>Autoridad: <code>docs/PRD.md</code> y <code>docs/DOMINIO.md</code>; relaciones y extractos contrastados con las clases reales del backend. Las cifras de resultados se apoyan en la evidencia ya registrada en <code>README.md</code>, no en una nueva ejecución realizada para este documento.</p>
-        <p><strong>Evidencia registrada:</strong> 14 pruebas JUnit/MockMvc, 9 pruebas frontend, 10 flujos HTTP y 11 comprobaciones Chromium con 92 respuestas API; build y auditoría con 0 vulnerabilidades conocidas. No se han vuelto a ejecutar aquí. La revisión nativa frontend no se realizó por decisión del usuario; no se presenta como un requisito académico pendiente ni como una aprobación obtenida.</p>
+        <p><strong>Evidencia registrada (2026-12-06):</strong> 22 pruebas JUnit/MockMvc (incluida la sesión de la app), 25 pruebas frontend, 10 flujos HTTP de los modos aislados y CONTROL, y el recorrido Chromium de la app del cliente contra la API real; build y auditoría con 0 vulnerabilidades conocidas. No se han vuelto a ejecutar desde este documento.</p>
         <p>Solo POC local: datos ficticios, pagos simulados, memoria sin base de datos; sin autenticación, reembolsos ni servicios externos. Reiniciar el proceso pierde las sesiones. El documento es autónomo; el enlace a React es una demo opcional y sí requiere la aplicación iniciada.</p>
       </details>
     </section>

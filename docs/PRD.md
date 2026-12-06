@@ -114,11 +114,14 @@ JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas dec
 
 Éxito 200/201 con estado actualizado; 400 entrada inválida, 404 recurso inexistente, 409 regla de negocio impide operación. Error estructurado `{codigo, mensaje}`. Diagnóstico observa reglas sin reparar el estado defectuoso. CONTROL puede usarse con ambos fixtures; cada modo defectuoso solo con su escenario asociado.
 
-## 8. Mini frontend React
-Una pantalla con selector de experimento, botón reiniciar, explicación breve y controles de acciones. Permitir repetir el mismo flujo en CONTROL. Mostrar:
-- B: catálogo, cita seleccionada, precio registrado/correcto, pagos, anticipo requerido, duración reservada/requerida, agenda y solapamientos; botones cambiar servicio, pagar y completar.
-- C: reservar, cancelar, pagar, confirmar, completar y canjear; lista de citas, puntos y recompensas. Fixtures EXP-03/04 pueden iniciar con dos citas confirmadas pagadas para completar manualmente.
-- Panel común: resultado esperado del PRD, estado observado desde API, reglas afectadas y mensajes de rechazo. No calcular puntos ni autorizar operaciones en React. No usar resultados hardcodeados como evidencia observada.
+## 8. Aplicación React del cliente
+**Decisión del 2026-12-06 (reemplaza el laboratorio anterior):** el frontend es una sola aplicación para el cliente final, aparentemente terminada. No muestra selector de experimento ni CONTROL, ni reglas, diagnósticos o evidencias. Los fallos del modelo se descubren usándola normalmente.
+
+- Sesión `APLICACION` con escenario `UNICO` (contrato en `docs/API.md`): combina los objetos defectuosos de EXP-01, EXP-02 y EXP-03 sobre una agenda con reservas de otros clientes a las 10:30 y 11:00 del 15/01/2026. La clienta empieza sin citas ni puntos.
+- EXP-04 no se compone en la aplicación: con la acreditación al reservar, su constante no llegaría a ejecutarse. Por decisión del usuario se mantienen las definiciones y EXP-04 se demuestra en su modo aislado, en las pruebas y en la guía.
+- Pantallas: reservar (servicio, día, horario), mis citas (pagar anticipo y confirmar, cancelar, pagar saldo, cambiar servicio, atención simulada de la barbería) y mis puntos (saldo, recompensas, canje). Restablecer datos de demostración de forma discreta.
+- React no calcula puntos, precios ni elegibilidad. Muestra horarios ocupados según el estado de la API y presenta los rechazos del backend.
+- Los modos aislados y CONTROL siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición.
 
 ## 9. Calidad y aceptación
 - Java 21, Maven, JUnit 5; Spring Boot solo para transporte HTTP; React/TS/Vite; memoria. Sin dependencias externas en ejecución ni credenciales. Arranque local documentado.

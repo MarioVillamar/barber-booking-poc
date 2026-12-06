@@ -1,214 +1,464 @@
+// Real-browser probe of the customer app (Filo · barbería) against the REAL backend through Vite's /api proxy.
+// No mocks, no route interception, no server startup. Usage: node scripts/browser-smoke.mjs [group]
+// Groups: bootstrap | beneficio | premium | protegido | persistencia | responsive (default: all).
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 
-// Optional bounded runs: abstraction | b | points | responsive. No server setup or mocks.
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= resolve(root, '.tools/browsers');
 const require = createRequire(import.meta.url);
 const { chromium } = require('../.tools/browser/node_modules/playwright');
+
 const url = process.env.BROWSER_URL || 'http://127.0.0.1:5173';
-const group = process.argv[2] || 'all';
-assert(['all', 'abstraction', 'b', 'points', 'responsive'].includes(group), 'Unknown probe group');
+const GROUPS = ['bootstrap', 'beneficio', 'premium', 'protegido', 'persistencia', 'responsive'];
+const arg = process.argv[2] || 'all';
+if (arg !== 'all' && !GROUPS.includes(arg)) { console.error(`Unknown group "${arg}". Use: ${GROUPS.join(' | ')} | all`); process.exit(2); }
+const selected = arg === 'all' ? GROUPS : [arg];
 const evidencePath = resolve(root, '.tools/browser-evidence.json');
-const rows = [], errors = [], expectedNetworkErrors = [], responses = [];
-let browser, page, failure;
+const shotsDir = resolve(root, '.tools/app-check');
+const CLAVE_SESION = 'barberbooking.sesion';
+const LAB_TEXT = [/CONTROL/, /APLICACION/, /\bmodo\b/i, /RN-/, /diagn[oó]stico/i, /violaci[oó]n/i, /evidencia/i, /ABSTRACCION|ENCAPSULAMIENTO|HERENCIA|POLIMORFISMO/];
+const normalize = (s) => s.replace(/\s+/g, ' ').trim();
 
-class Lab {
-  constructor(page) { this.page = page; this.state = null; this.ids = new Set(); }
-  label(name) { return this.page.getByLabel(new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).and(this.page.locator('input, select')); }
+class AbortGroup extends Error {}
+
+/** Page Object of the single customer page. Reads state from the UI; API responses are captured for cross-checks. */
+class App {
+  constructor(page) { this.page = page; this.state = null; }
+  get pill() { return this.page.getByLabel(/^\d+ puntos$/); }
+  get status() { return this.page.getByRole('status'); }
+  get tabs() { return this.page.getByRole('navigation', { name: 'Secciones' }); }
+  tab(name) { return this.tabs.getByRole('button', { name, exact: true }); }
+  service(name) { return this.page.getByRole('group', { name: 'Servicios' }).getByRole('button', { name: new RegExp('^' + name) }); }
+  day(label) { return this.page.getByRole('button', { name: label, exact: true }); }
+  slotsGroup() { return this.page.getByRole('group', { name: 'Horarios disponibles' }); }
+  slot(hora) { return this.slotsGroup().getByRole('button', { name: hora, exact: true }); }
+  occupiedSlot(hora) { return this.slotsGroup().getByRole('button', { name: new RegExp(`^${hora}\\s*Ocupado$`) }); }
+  reserveButton() { return this.page.getByRole('button', { name: /^Reservar \d\d:\d\d · \$/ }); }
+  card(hora) { return this.page.getByRole('article').filter({ hasText: hora + '–' }); }
+  cards() { return this.page.getByRole('article'); }
   button(name) { return this.page.getByRole('button', { name, exact: true }); }
-  async snapshot(which = 'despues') { return JSON.parse(await this.page.getByTestId(which).textContent()); }
-  async act(name, status = 200) {
-    const before = this.state;
-    const resultPromise = this.page.waitForResponse(r => new URL(r.url()).pathname.startsWith('/api/sesiones') && r.request().method() === (name === 'Consultar estado real' ? 'GET' : 'POST'));
-    const refreshPromise = status >= 400 ? this.page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/sesiones/' + before.id) : null;
-    await this.button(name).click();
-    const response = await resultPromise;
-    assert.equal(response.status(), status, `${name}: HTTP status`);
+
+  async points() { return Number(/^(\d+) puntos$/.exec(await this.pill.getAttribute('aria-label'))[1]); }
+  async gifts() { return Number(/(\d+)\s*$/.exec(normalize(await this.page.getByText('Cortes de regalo').locator('xpath=..').innerText()))[1]); }
+  async occupiedSlots() {
+    const names = await this.slotsGroup().getByRole('button').filter({ hasText: 'Ocupado' }).allInnerTexts();
+    return names.map((t) => /\d\d:\d\d/.exec(t)[0]);
+  }
+  sessionId() { return this.page.evaluate((k) => localStorage.getItem(k), CLAVE_SESION); }
+  async labText() {
+    const text = await this.page.locator('#root').textContent();
+    return LAB_TEXT.filter((re) => re.test(text)).map(String);
+  }
+  async overflow() { return this.page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth })); }
+
+  /** Run a UI trigger and wait for its real API response (+ recovery GET when it must fail); returns {response, body, state}. */
+  async act(trigger, { method = 'POST', path, status = 200, refresh = false }) {
+    const match = (m, re) => (r) => r.request().method() === m && re.test(new URL(r.url()).pathname);
+    const main = this.page.waitForResponse(match(method, path));
+    const recovery = refresh ? this.page.waitForResponse(match('GET', /^\/api\/sesiones\/[^/]+$/)) : null;
+    await trigger();
+    const response = await main;
+    assert.equal(response.status(), status, `HTTP ${method} ${new URL(response.url()).pathname}`);
     const body = await response.json();
-    const refreshed = refreshPromise ? await refreshPromise : null;
-    if (refreshed) assert.equal(refreshed.status(), 200, 'Error recovery GET');
-    await this.page.locator('.feedback[aria-busy="false"]').waitFor();
-    this.state = await this.snapshot();
-    if (before) assert.deepEqual(await this.snapshot('antes'), before, 'Visible ANTES is previous public state');
-    assert.deepEqual(this.state, refreshed ? await refreshed.json() : body, 'Visible DESPUÉS matches real API response');
-    if (status >= 400) {
-      assert.deepEqual(this.state, before, 'Rejection preserves entire state');
-      assert((await this.page.getByRole('alert').innerText()).includes(body.mensaje), 'Real API rejection shown');
-      assert.equal(await this.page.getByRole('status').innerText(), 'Operación sin éxito confirmado.');
-    } else {
-      assert.equal(await this.page.getByRole('alert').count(), 0, 'No hidden error after successful response');
-    }
-    return this.state;
+    let state = body;
+    if (recovery) { const r = await recovery; assert.equal(r.status(), 200, 'recovery GET'); state = await r.json(); }
+    await this.page.getByText('Procesando…').waitFor({ state: 'hidden' });
+    this.state = state;
+    return { response, body, state };
   }
-  async create(mode, scenario = 'C') {
-    await this.label('Modo').selectOption(mode);
-    if (mode === 'CONTROL') await this.label('Escenario').selectOption(scenario);
-    await this.act('Crear sesión', 201);
-    assert(!this.ids.has(this.state.id), 'New independent session'); this.ids.add(this.state.id);
-    assert.equal(this.state.modo, mode); assert.equal(this.state.escenario, scenario);
-    await this.label('Cliente').selectOption('cliente-a');
-    if (this.state.citas.length) {
-      await this.label('Pago adicional USD (opcional)').fill('');
-      await this.label('Nuevo servicio').selectOption('PREMIUM');
-    }
+  async bootstrap() {
+    // React StrictMode (dev) may run the open-session effect twice, so several POST /api/sesiones can happen.
+    // The authoritative session is the one stored in localStorage (reload reuses it).
+    const created = [];
+    const onResponse = (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sesiones') created.push(r.json().then((body) => ({ status: r.status(), body }))); };
+    this.page.on('response', onResponse);
+    await this.page.goto(url);
+    await this.page.getByText('Filo · barbería').first().waitFor();
+    await this.pill.waitFor();
+    await this.page.waitForFunction((k) => !!localStorage.getItem(k), CLAVE_SESION);
+    await this.page.waitForLoadState('networkidle');
+    this.page.off('response', onResponse);
+    const all = await Promise.all(created);
+    const id = await this.sessionId();
+    const mine = all.find((c) => c.body.id === id);
+    assert.ok(mine, `stored session ${id} was created by one of ${all.length} POST /api/sesiones`);
+    this.state = mine.body;
+    return { response: { status: () => mine.status, request: () => ({ method: () => 'POST' }) }, state: mine.body, creates: all.length };
   }
-  async select(id) { await this.label('Cita seleccionada').selectOption(id); }
-  client() { return this.state.clientes.find(c => c.id === 'cliente-a'); }
-  balance(points, rewards = 0) { assert.equal(this.client().puntos, points); assert.equal(this.client().recompensas, rewards); }
-  async reserve(start) {
-    const previous = new Set(this.state.citas.map(c => c.id));
-    await this.label('Servicio de reserva').selectOption('BASICO');
-    await this.label('Inicio local').fill(start);
-    await this.act('Reservar');
-    const added = this.state.citas.filter(c => !previous.has(c.id));
-    assert.equal(added.length, 1); await this.select(added[0].id);
-    await this.label('Pago adicional USD (opcional)').fill('');
-    await this.label('Nuevo servicio').selectOption('PREMIUM');
-    return added[0].id;
+  async reserve(servicio, dia, hora, expect = {}) {
+    await this.service(servicio).click();
+    if (dia) await this.day(dia).click();
+    await this.slot(hora).click();
+    return this.act(() => this.reserveButton().click(), { path: /^\/api\/sesiones\/[^/]+\/citas$/, ...expect });
   }
-  async pay(amount, status = 200) { await this.label('Monto USD (cadena decimal)').fill(amount); await this.act('Registrar pago', status); }
-  async diagnostic(rules) {
-    assert.deepEqual([...new Set(this.state.diagnostico.violaciones.map(v => v.regla))].sort(), [...rules].sort());
-    for (const field of ['esperado', 'observado', 'impacto']) {
-      const value = this.state.diagnostico[field]; assert(value.length > 0);
-      assert(await this.page.getByText(value, { exact: true }).isVisible(), `Visible real diagnostic ${field}`);
-    }
-  }
-  record(flow, details) { rows.push({ flow, ...details, diagnostic: this.state.diagnostico, session: this.state.id }); }
 }
 
-try {
-  browser = await chromium.launch({ headless: true });
-  page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  page.setDefaultTimeout(4500);
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => {
-    if (message.type() !== 'error') return;
-    const value = message.text();
-    if (/^Failed to load resource: the server responded with a status of (400|409)\b/.test(value)) expectedNetworkErrors.push(value);
-    else errors.push(value);
-  });
-  page.on('response', response => {
-    if (new URL(response.url()).pathname.startsWith('/api/')) responses.push({ method: response.request().method(), status: response.status(), path: new URL(response.url()).pathname });
-  });
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 7000 });
-  assert(await page.getByRole('heading', { level: 1 }).isVisible());
-  const lab = new Lab(page);
-  if (group === 'all' || group === 'abstraction') {
-    for (const mode of ['ABSTRACCION', 'CONTROL']) {
-      await lab.create(mode); lab.balance(0);
-      for (let i = 0; i < 5; i++) {
-        await lab.reserve('2026-01-16T10:00'); await lab.act('Cancelar');
-        lab.balance(mode === 'CONTROL' ? 0 : i + 1);
-      }
-      const before = lab.client().puntos;
-      assert(lab.state.citas.every(c => c.estado === 'CANCELADA' && c.totalPagado === '0.00'));
-      await lab.act('Canjear recompensa', mode === 'CONTROL' ? 409 : 200);
-      lab.balance(0, mode === 'CONTROL' ? 0 : 1);
-      await lab.diagnostic(mode === 'CONTROL' ? [] : ['RN-04']);
-      lab.record(mode + ' EXP-01', { before, after: lab.client().puntos, rewards: lab.client().recompensas });
-      const id = lab.state.id; await lab.act('Reiniciar sesión actual');
-      assert.equal(lab.state.id, id); assert.equal(lab.state.citas.length, 0); lab.balance(0);
-    }
-  }
-  if (group === 'all' || group === 'b') {
-    for (const mode of ['ENCAPSULAMIENTO', 'CONTROL']) {
-      await lab.create(mode, 'B');
-      const original = lab.state.citas.find(c => c.clienteId === 'cliente-a');
-      assert(original); await lab.select(original.id);
-      await lab.act('Cambiar servicio', mode === 'CONTROL' ? 409 : 200);
-      if (mode === 'CONTROL') {
-        await lab.label('Pago adicional USD (opcional)').fill('12.50');
-        await lab.act('Cambiar servicio', 409);
-        assert.deepEqual(lab.state.citas.find(c => c.id === original.id), original);
-      } else {
-        const changed = lab.state.citas.find(c => c.id === original.id);
-        assert.equal(changed.servicio, 'PREMIUM'); assert.equal(changed.precioAcordado, '10.00');
-        assert.equal(changed.precioCorrecto, '35.00'); assert.equal(changed.totalPagado, '5.00');
-        assert.equal(changed.duracionReservada, 30); assert.equal(changed.duracionRequerida, 90);
-        assert.equal(changed.finReservado, original.finReservado); assert.notEqual(changed.finRequerido, changed.finReservado);
-        assert.equal(changed.anticipoRequerido, '17.50');
-        await lab.diagnostic(['RN-01', 'RN-02', 'RN-03']);
-      }
-      await lab.pay('5.00'); await lab.act('Completar');
-      const completed = lab.state.citas.find(c => c.id === original.id);
-      assert.equal(completed.estado, 'COMPLETADA'); assert.equal(completed.totalPagado, '10.00');
-      assert.equal(completed.servicio, mode === 'CONTROL' ? 'BASICO' : 'PREMIUM');
-      await lab.diagnostic(mode === 'CONTROL' ? [] : ['RN-01', 'RN-02', 'RN-03']);
-      lab.record(mode + ' EXP-02', { completed });
-    }
-    await lab.create('CONTROL');
-    const id = await lab.reserve('2026-01-17T10:00');
-    await lab.pay('0.00', 400);
-    await lab.pay('5.00'); await lab.act('Confirmar');
-    await lab.act('Cambiar servicio', 409);
-    await lab.label('Pago adicional USD (opcional)').fill('12.49'); await lab.act('Cambiar servicio', 409);
-    await lab.label('Pago adicional USD (opcional)').fill('12.50'); await lab.act('Cambiar servicio');
-    const upgraded = lab.state.citas.find(c => c.id === id);
-    assert.equal(upgraded.precioAcordado, '35.00'); assert.equal(upgraded.duracionReservada, 90);
-    assert.equal(upgraded.totalPagado, '17.50'); assert.equal(upgraded.saldoPendiente, '17.50');
-    await lab.pay('17.50'); await lab.act('Completar'); lab.balance(3); await lab.diagnostic([]);
-    lab.record('CONTROL free-slot upgrade', { upgraded, points: lab.client().puntos });
-    await lab.act('Consultar estado real');
-  }
-  if (group === 'all' || group === 'points') {
-    // Separate CONTROL sessions provide equivalent fixtures for each experiment.
-    for (const experiment of ['HERENCIA', 'POLIMORFISMO']) {
-      for (const mode of [experiment, 'CONTROL']) {
-        await lab.create(mode); lab.balance(0);
-        let ids = lab.state.citas.map(c => c.id);
-        if (mode === 'CONTROL') {
-          assert.equal(ids.length, 0);
-          for (const start of ['2026-01-15T10:00', '2026-01-15T10:30']) {
-            const id = await lab.reserve(start); await lab.pay('10.00'); await lab.act('Confirmar'); ids.push(id);
-          }
-        }
-        assert.equal(ids.length, 2);
-        for (let i = 0; i < ids.length; i++) {
-          await lab.select(ids[i]); await lab.act('Completar'); lab.balance((i + 1) * (mode === 'CONTROL' ? 1 : 3));
-        }
-        assert(lab.state.citas.every(c => c.precioAcordado === '10.00' && c.duracionReservada === 30 && c.totalPagado === '10.00'));
-        const before = lab.client().puntos;
-        await lab.act('Canjear recompensa', mode === 'CONTROL' ? 409 : 200);
-        lab.balance(mode === 'CONTROL' ? 2 : 1, mode === 'CONTROL' ? 0 : 1);
-        await lab.diagnostic(mode === 'CONTROL' ? [] : ['RN-05']);
-        lab.record(`${mode} ${experiment} comparison`, { before, after: lab.client().puntos, rewards: lab.client().recompensas });
-        await lab.act('Completar', 409);
-      }
-    }
-  }
-  if (group === 'all' || group === 'responsive') {
-    await lab.create('ENCAPSULAMIENTO', 'B'); await lab.act('Cambiar servicio');
-    for (const width of [375, 1440]) {
-      await page.setViewportSize({ width, height: 1000 });
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `No document overflow at ${width}px`);
-      for (const name of ['Crear sesión', 'Reiniciar sesión actual', 'Consultar estado real', 'Reservar', 'Registrar pago', 'Confirmar', 'Cancelar', 'Completar', 'Cambiar servicio', 'Canjear recompensa']) {
-        const control = lab.button(name); await control.scrollIntoViewIfNeeded();
-        assert(await control.isVisible()); assert(await control.isEnabled());
-        const box = await control.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width + 1, `${name} accessible at ${width}px`);
-      }
-      rows.push({ flow: `viewport ${width}px`, overflow: false, essentialControls: 10 });
-    }
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: resolve(root, '.tools/browser-evidence.png'), fullPage: true });
-  }
-  assert.deepEqual(errors, [], 'No unexpected browser errors');
-  assert(responses.length > 0, 'Actual Vite /api traffic observed');
-  assert(responses.every(r => [200, 201, 400, 409].includes(r.status)), 'No unexpected HTTP failures');
-} catch (error) {
-  failure = error; process.exitCode = 1; console.error(error.stack || error);
-} finally {
-  const report = { group, url, at: new Date().toISOString(), browser: browser?.version(), passed: !failure, totals: { flows: rows.length, apiResponses: responses.length, expectedNetworkErrors: expectedNetworkErrors.length }, rows, errors, responses, failure: failure?.stack };
-  // Bounded group runs retain their own timestamp and outcome, never imply an unrun group passed.
-  let previous = { runs: {} };
-  try { previous = JSON.parse(await readFile(evidencePath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') { console.error(error); process.exitCode = 1; } }
-  previous.runs ||= {}; previous.runs[group] = report;
-  await writeFile(evidencePath, JSON.stringify(previous, null, 2) + '\n');
-  console.table(rows.map(({ diagnostic, completed, upgraded, ...row }) => row));
-  console.log(JSON.stringify({ group, passed: report.passed, browser: report.browser, totals: report.totals }));
-  await browser?.close();
+const normalizePath = (p) => p.replace(/^\/api\/sesiones\/[^/]+/, '/api/sesiones/:id').replace(/\/citas\/[^/]+/, '/citas/:cita');
+const cliente = (state) => state.clientes.find((c) => c.id === 'cliente-a');
+const misCitas = (state) => state.citas.filter((c) => c.clienteId === 'cliente-a');
+
+const results = [];
+let browser, version = null;
+const startedAt = new Date().toISOString();
+
+async function runGroup(name, fn, { expected4xx = [] } = {}) {
+  const group = { group: name, ok: false, checks: [], observed: {}, api: {}, pageErrors: [], consoleErrors: [], unexpectedConsoleErrors: [], network4xx: [] };
+  results.push(group);
+  const contexts = [];
+  const t0 = Date.now();
+  const newApp = async (viewport = { width: 1440, height: 900 }) => {
+    const context = await browser.newContext({ viewport });
+    context.setDefaultTimeout(6000);
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on('pageerror', (e) => group.pageErrors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') group.consoleErrors.push(m.text()); });
+    page.on('response', (r) => {
+      const p = new URL(r.url()).pathname;
+      if (!p.startsWith('/api/')) return;
+      const key = `${r.request().method()} ${normalizePath(p)} ${r.status()}`;
+      group.api[key] = (group.api[key] || 0) + 1;
+      if (r.status() >= 400) group.network4xx.push({ method: r.request().method(), path: normalizePath(p), status: r.status() });
+    });
+    return new App(page);
+  };
+  const step = async (label, f) => {
+    try { const v = await f(); group.checks.push({ check: label, ok: true }); return v; }
+    catch (e) { group.checks.push({ check: label, ok: false, error: String(e.message || e).split('\n').slice(0, 6).join(' | ') }); throw new AbortGroup(label); }
+  };
+  const observe = (k, v) => { group.observed[k] = v; };
+  try { await fn({ newApp, step, observe }); }
+  catch (e) { if (!(e instanceof AbortGroup)) group.checks.push({ check: 'unexpected error', ok: false, error: String(e.stack || e).split('\n').slice(0, 6).join(' | ') }); }
+  // Browser-level hygiene: no page errors; 4xx only the deliberate ones; console errors only their resource logs.
+  const hygiene = [];
+  const record = (label, f) => { try { f(); hygiene.push({ check: label, ok: true }); } catch (e) { hygiene.push({ check: label, ok: false, error: e.message.split('\n')[0] }); } };
+  record('no pageerror', () => assert.deepEqual(group.pageErrors, []));
+  record('4xx network responses are exactly the deliberate rejections', () => assert.deepEqual(group.network4xx, expected4xx));
+  group.unexpectedConsoleErrors = group.consoleErrors.filter((t) => !(expected4xx.length && /Failed to load resource.*status of (\d{3})/.test(t) && expected4xx.some((x) => t.includes(String(x.status)))));
+  record('no unexpected console.error', () => assert.deepEqual(group.unexpectedConsoleErrors, []));
+  group.checks.push(...hygiene);
+  group.ok = group.checks.every((c) => c.ok);
+  group.seconds = Number(((Date.now() - t0) / 1000).toFixed(1));
+  for (const c of contexts) await c.close().catch(() => {});
+  console.log(`${group.ok ? 'PASS' : 'FAIL'} ${name} (${group.seconds}s)`);
+  for (const c of group.checks) console.log(`  ${c.ok ? 'ok  ' : 'FAIL'} ${c.check}${c.error ? ' -> ' + c.error : ''}`);
 }
+
+const flows = {
+  async bootstrap({ newApp, step, observe }) {
+    const app = await newApp();
+    const { state } = await step('app creates its own session through the real API', async () => {
+      const boot = await app.bootstrap();
+      assert.equal(boot.response.request().method(), 'POST');
+      assert.ok(boot.response.status() === 200 || boot.response.status() === 201, 'create status ' + boot.response.status());
+      assert.equal(await app.sessionId(), boot.state.id, 'localStorage holds API session id');
+      observe('createStatus', boot.response.status());
+      observe('sessionIdStored', true); observe('postSesionesDuringBootstrap', boot.creates);
+      return boot;
+    });
+    await step('greeting shows the API client name, 0 points, no appointments', async () => {
+      const me = cliente(state);
+      await app.page.getByText(`Hola, ${me.nombre}`).waitFor();
+      assert.equal(me.nombre, 'Lucía Andrade');
+      assert.equal(await app.points(), me.puntos);
+      assert.equal(await app.points(), 0);
+      await app.page.getByText('Aún no tienes citas. Reserva tu primer turno.').waitFor();
+      assert.equal(await app.cards().count(), 0);
+      assert.equal(misCitas(state).length, 0);
+      observe('greeting', `Hola, ${me.nombre}`); observe('points', 0); observe('appointments', 0);
+    });
+    await step('15 ene 10:30 and 11:00 show "Ocupado"; 10:00 and 11:30 stay free', async () => {
+      await app.occupiedSlot('10:30').waitFor();
+      await app.occupiedSlot('11:00').waitFor();
+      assert.equal(await app.slot('10:30').count(), 0, '10:30 is not offered as free');
+      assert.ok(await app.slot('10:00').isEnabled());
+      assert.ok(await app.slot('11:30').isEnabled());
+      const occupied = await app.occupiedSlots();
+      const fromApi = state.citas.filter((c) => c.estado === 'PENDIENTE' || c.estado === 'CONFIRMADA').map((c) => c.inicio.slice(11, 16));
+      assert.deepEqual(occupied, fromApi.sort());
+      observe('occupiedSlots15Jan', occupied);
+    });
+    await step('no lab text anywhere in the customer UI', async () => {
+      const hits = await app.labText();
+      assert.deepEqual(hits, []);
+      observe('labTextMatches', hits);
+    });
+  },
+
+  async beneficio({ newApp, step, observe }) {
+    const app = await newApp();
+    await app.bootstrap();
+    const seen = [];
+    await step('reserve Básico 15 ene 09:00 -> 3 points immediately', async () => {
+      const { state } = await app.reserve('Básico', '15 ene', '09:00');
+      assert.equal(cliente(state).puntos, 3);
+      await app.page.getByLabel('3 puntos').waitFor();
+      assert.equal(await app.points(), 3);
+      assert.equal(await app.cards().count(), 1);
+      seen.push({ after: 'reserva 1', ui: await app.points(), api: cliente(state).puntos });
+    });
+    await step('cancel -> points stay 3', async () => {
+      const { state } = await app.act(() => app.button('Cancelar reserva').click(), { path: /\/citas\/[^/]+\/cancelar$/ });
+      await app.card('09:00').getByText('Cancelada').waitFor();
+      assert.equal(cliente(state).puntos, 3);
+      assert.equal(await app.points(), 3);
+      seen.push({ after: 'cancelación 1', ui: await app.points(), api: cliente(state).puntos });
+    });
+    await step('repeat reserve -> 6 points, cancel -> still 6', async () => {
+      const { state } = await app.reserve('Básico', null, '09:00');
+      assert.equal(cliente(state).puntos, 6);
+      assert.equal(await app.points(), 6);
+      seen.push({ after: 'reserva 2', ui: await app.points(), api: cliente(state).puntos });
+      const cancelled = await app.act(() => app.button('Cancelar reserva').click(), { path: /\/citas\/[^/]+\/cancelar$/ });
+      assert.equal(cliente(cancelled.state).puntos, 6);
+      assert.equal(await app.points(), 6);
+      seen.push({ after: 'cancelación 2', ui: await app.points(), api: cliente(cancelled.state).puntos });
+    });
+    await step('"Canjear 5 puntos" -> 1 point and 1 corte de regalo', async () => {
+      const { state } = await app.act(() => app.button('Canjear 5 puntos').click(), { path: /\/canjes$/ });
+      await app.page.getByLabel('1 puntos').waitFor();
+      assert.equal(await app.points(), 1);
+      assert.equal(await app.gifts(), 1);
+      assert.equal(cliente(state).puntos, 1);
+      assert.equal(cliente(state).recompensas, 1);
+      seen.push({ after: 'canje', ui: await app.points(), gifts: await app.gifts(), api: cliente(state).puntos });
+    });
+    await step('no appointment was ever paid or attended', async () => {
+      const citas = misCitas(app.state);
+      assert.equal(citas.length, 2);
+      for (const c of citas) { assert.equal(c.estado, 'CANCELADA'); assert.equal(c.totalPagado, '0.00'); assert.deepEqual(c.pagos, []); }
+      assert.equal(await app.page.getByText('Atendida').count(), 0);
+      assert.equal(await app.cards().filter({ hasText: 'Cancelada' }).count(), 2);
+      observe('appointments', citas.map((c) => ({ estado: c.estado, totalPagado: c.totalPagado, pagos: c.pagos.length })));
+      observe('pointsTimeline', seen);
+    });
+  },
+
+  async premium({ newApp, step, observe }) {
+    const app = await newApp();
+    await app.bootstrap();
+    await step('reserve Básico 15 ene 10:00; pay anticipo $5.00 pays then confirms -> Confirmada', async () => {
+      await app.reserve('Básico', '15 ene', '10:00');
+      const card = app.card('10:00');
+      await card.getByText('Pendiente de pago').waitFor();
+      const { state } = await app.act(() => app.button('Pagar anticipo $5.00').click(), { path: /\/citas\/[^/]+\/confirmar$/ });
+      await card.getByText('Confirmada', { exact: true }).waitFor();
+      const cita = misCitas(state)[0];
+      assert.equal(cita.estado, 'CONFIRMADA'); assert.equal(cita.totalPagado, '5.00'); assert.equal(cita.servicio, 'BASICO');
+      observe('anticipoPaid', cita.totalPagado);
+    });
+    await step('change to Premium with empty pago adicional -> Premium, Total $10.00, board blocks only 10:00 of own slot', async () => {
+      const card = app.card('10:00');
+      await card.getByRole('button', { name: 'Cambiar servicio', exact: true }).click();
+      await card.getByRole('radio', { name: /^Premium/ }).check();
+      assert.equal(await card.getByLabel(/^Pago adicional/).inputValue(), '');
+      const { state } = await app.act(() => card.getByRole('button', { name: 'Confirmar cambio de servicio', exact: true }).click(), { path: /\/cambiar-servicio$/ });
+      await card.getByRole('heading', { name: 'Premium', exact: true }).waitFor();
+      const text = normalize(await card.innerText());
+      assert.match(text, /Total \$10\.00/);
+      const cita = misCitas(state)[0];
+      assert.equal(cita.servicio, 'PREMIUM'); assert.equal(cita.precioAcordado, '10.00');
+      assert.equal(cita.finReservado.slice(11, 16), '10:30');
+      const occupied = await app.occupiedSlots();
+      assert.deepEqual(occupied, ['10:00', '10:30', '11:00']);
+      assert.equal(occupied.includes('10:00') && !occupied.includes('09:30') && !occupied.includes('11:30'), true);
+      observe('cardAfterChange', text);
+      observe('occupiedAfterChange', occupied);
+      observe('apiAfterChange', { servicio: cita.servicio, precioAcordado: cita.precioAcordado, finReservado: cita.finReservado, duracionReservada: cita.duracionReservada });
+    });
+    let pointsBefore;
+    await step('Pagar saldo $5.00 -> fully paid', async () => {
+      const card = app.card('10:00');
+      pointsBefore = await app.points();
+      const { state } = await app.act(() => app.button('Pagar saldo $5.00').click(), { path: /\/citas\/[^/]+\/pagos$/ });
+      await card.getByText(/Saldo \$0\.00/).waitFor();
+      const cita = misCitas(state)[0];
+      assert.equal(cita.totalPagado, '10.00'); assert.equal(cita.saldoPendiente, '0.00');
+      observe('afterSaldo', normalize(await card.innerText()));
+    });
+    await step('"✂ Simular atención · barbería" -> Atendida; points did not increase at attention', async () => {
+      const card = app.card('10:00');
+      const { state } = await app.act(() => app.button('✂ Simular atención · barbería').click(), { path: /\/citas\/[^/]+\/completar$/ });
+      await card.getByText('Atendida', { exact: true }).waitFor();
+      assert.equal(misCitas(state)[0].estado, 'COMPLETADA');
+      const pointsAfter = await app.points();
+      assert.equal(pointsAfter, pointsBefore);
+      assert.equal(cliente(state).puntos, pointsBefore);
+      observe('pointsBeforeAttention', pointsBefore); observe('pointsAfterAttention', pointsAfter);
+      observe('finalCard', normalize(await card.innerText()));
+    });
+  },
+
+  async protegido({ newApp, step, observe }) {
+    const app = await newApp();
+    await app.bootstrap();
+    await step('Premium directly at 15 ene 10:00 is rejected visibly with the API message; state unchanged', async () => {
+      const before = app.state;
+      await app.service('Premium').click();
+      await app.day('15 ene').click();
+      await app.slot('10:00').click();
+      const { body, state } = await app.act(() => app.reserveButton().click(), { path: /^\/api\/sesiones\/[^/]+\/citas$/, status: 409, refresh: true });
+      assert.ok(body.mensaje, 'API gives a mensaje');
+      const alert = app.page.getByRole('alert');
+      await alert.waitFor();
+      assert.equal(normalize(await alert.innerText()), `No se pudo reservar: ${body.mensaje}`);
+      assert.deepEqual(state.citas.map((c) => c.id), before.citas.map((c) => c.id), 'follow-up GET: no new appointment');
+      assert.equal(cliente(state).puntos, 0);
+      assert.equal(await app.points(), 0);
+      assert.equal(await app.cards().count(), 0);
+      await app.page.getByText('Aún no tienes citas. Reserva tu primer turno.').waitFor();
+      observe('rejectionStatus', 409); observe('alert', normalize(await alert.innerText())); observe('apiMensaje', body.mensaje);
+      observe('citasAfter', state.citas.length);
+    });
+  },
+
+  async persistencia({ newApp, step, observe }) {
+    const app = await newApp();
+    await app.bootstrap();
+    const id = await app.sessionId();
+    await step('reserve once, then reload keeps the same session (points + appointments)', async () => {
+      await app.reserve('Básico', '15 ene', '09:00');
+      assert.equal(await app.points(), 3);
+      const reloaded = app.page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/sesiones/' + id);
+      await app.page.reload();
+      const res = await reloaded;
+      assert.equal(res.status(), 200);
+      const state = await res.json();
+      await app.pill.waitFor();
+      assert.equal(await app.sessionId(), id);
+      assert.equal(state.id, id);
+      assert.equal(await app.points(), 3);
+      assert.equal(cliente(state).puntos, 3);
+      assert.equal(await app.cards().count(), 1);
+      assert.equal(misCitas(state).length, 1);
+      observe('sessionId', id); observe('pointsAfterReload', 3); observe('appointmentsAfterReload', 1);
+    });
+    await step('"Restablecer datos de demostración" returns to 0 points and no appointments (same session)', async () => {
+      await app.button('Restablecer datos de demostración').click();
+      const { state } = await app.act(() => app.button('Sí, restablecer').click(), { path: /\/reiniciar$/ });
+      await app.page.getByText('Aún no tienes citas. Reserva tu primer turno.').waitFor();
+      await app.page.getByLabel('0 puntos').waitFor();
+      assert.equal(await app.points(), 0);
+      assert.equal(await app.cards().count(), 0);
+      assert.equal(cliente(state).puntos, 0);
+      assert.equal(misCitas(state).length, 0);
+      assert.equal(await app.sessionId(), id);
+      assert.equal(await app.occupiedSlot('10:30').count(), 1);
+      observe('afterReset', { points: 0, appointments: 0, sessionId: id });
+    });
+  },
+
+  async responsive({ newApp, step, observe }) {
+    const mobile = await newApp({ width: 375, height: 812 });
+    await mobile.bootstrap();
+    const shot = (app, name) => app.page.screenshot({ path: resolve(shotsDir, name), fullPage: false });
+    const noOverflow = async (app, where) => {
+      const o = await app.overflow();
+      assert.ok(o.scrollWidth <= o.clientWidth, `${where}: horizontal overflow ${o.scrollWidth} > ${o.clientWidth}`);
+      return o;
+    };
+    const overflows = {};
+    await step('375px: tab bar visible, Reservar section primary controls visible and enabled, no overflow', async () => {
+      await mobile.tabs.waitFor();
+      assert.equal(await mobile.tab('Reservar').getAttribute('aria-current'), 'page');
+      assert.equal(await mobile.page.getByRole('heading', { name: 'Reservar turno' }).isVisible(), true);
+      assert.equal(await mobile.page.getByRole('heading', { name: 'Mis citas', exact: true }).isVisible(), false);
+      const basico = mobile.service('Básico');
+      assert.ok(await basico.isVisible() && await basico.isEnabled());
+      await basico.click();
+      await mobile.slot('09:00').click();
+      const reserve = mobile.reserveButton();
+      assert.ok(await reserve.isVisible() && await reserve.isEnabled());
+      overflows.reservar = await noOverflow(mobile, 'Reservar');
+      await shot(mobile, 'smoke-mobile-reservar.png');
+    });
+    await step('375px: reserving moves to Mis citas; "Pagar anticipo $5.00" visible and enabled; no overflow', async () => {
+      await mobile.act(() => mobile.reserveButton().click(), { path: /^\/api\/sesiones\/[^/]+\/citas$/ });
+      await mobile.page.getByRole('heading', { name: 'Mis citas', exact: true }).waitFor();
+      assert.equal(await mobile.tab('Mis citas').getAttribute('aria-current'), 'page');
+      assert.equal(await mobile.page.getByRole('heading', { name: 'Reservar turno' }).isVisible(), false);
+      const pay = mobile.button('Pagar anticipo $5.00');
+      assert.ok(await pay.isVisible() && await pay.isEnabled());
+      overflows.misCitas = await noOverflow(mobile, 'Mis citas');
+      await shot(mobile, 'smoke-mobile-mis-citas.png');
+    });
+    await step('375px: tab "Mis puntos" shows 3 points and enabled "Canjear 5 puntos"; no overflow', async () => {
+      await mobile.tab('Mis puntos').click();
+      assert.equal(await mobile.tab('Mis puntos').getAttribute('aria-current'), 'page');
+      await mobile.page.getByRole('heading', { name: 'Mis puntos', exact: true }).waitFor();
+      assert.equal(await mobile.page.getByRole('heading', { name: 'Mis citas', exact: true }).isVisible(), false);
+      const redeem = mobile.button('Canjear 5 puntos');
+      assert.ok(await redeem.isVisible() && await redeem.isEnabled());
+      assert.equal(await mobile.points(), 3);
+      overflows.misPuntos = await noOverflow(mobile, 'Mis puntos');
+      await shot(mobile, 'smoke-mobile-mis-puntos.png');
+    });
+    await step('375px: tab bar switches back to Reservar', async () => {
+      await mobile.tab('Reservar').click();
+      assert.equal(await mobile.tab('Reservar').getAttribute('aria-current'), 'page');
+      await mobile.page.getByRole('heading', { name: 'Reservar turno' }).waitFor();
+      assert.equal(await mobile.page.getByRole('heading', { name: 'Mis puntos', exact: true }).isVisible(), false);
+      observe('mobileViewport', '375x812'); observe('mobileOverflow', overflows);
+    });
+    const desktop = await newApp({ width: 1440, height: 900 });
+    await desktop.bootstrap();
+    await step('1440px: no tab bar, Reservar | Mis citas + Mis puntos in two columns, no overflow', async () => {
+      await desktop.reserve('Básico', '15 ene', '09:00');
+      assert.equal(await desktop.tabs.isVisible(), false);
+      const reservar = await desktop.page.getByRole('heading', { name: 'Reservar turno' }).boundingBox();
+      const citas = await desktop.page.getByRole('heading', { name: 'Mis citas', exact: true }).boundingBox();
+      const puntos = await desktop.page.getByRole('heading', { name: 'Mis puntos', exact: true }).boundingBox();
+      assert.ok(reservar && citas && puntos, 'all three sections visible');
+      assert.ok(citas.x > reservar.x + 300, `second column starts right of first (${reservar.x} -> ${citas.x})`);
+      assert.ok(Math.abs(citas.x - puntos.x) < 2, 'Mis citas and Mis puntos share the right column');
+      assert.ok(puntos.y > citas.y, 'Mis puntos below Mis citas');
+      const o = await noOverflow(desktop, '1440');
+      await shot(desktop, 'smoke-desktop.png');
+      observe('desktopViewport', '1440x900'); observe('desktopColumns', { reservarX: Math.round(reservar.x), citasX: Math.round(citas.x), puntosX: Math.round(puntos.x) });
+      observe('desktopOverflow', o);
+      observe('screenshots', ['smoke-mobile-reservar.png', 'smoke-mobile-mis-citas.png', 'smoke-mobile-mis-puntos.png', 'smoke-desktop.png']);
+    });
+  },
+};
+
+async function prerequisites() {
+  const problems = [];
+  try {
+    const home = await fetch(url + '/', { signal: AbortSignal.timeout(4000) });
+    if (!home.ok) problems.push(`Vite ${url}/ answered HTTP ${home.status}`);
+  } catch (e) { problems.push(`Vite not reachable at ${url} (${e.cause?.code || e.message}). Start it: cd frontend && npm run dev`); }
+  try {
+    const api = await fetch(url + '/api/sesiones/prerequisite-probe', { signal: AbortSignal.timeout(4000) });
+    if (api.status !== 404 || !(api.headers.get('content-type') || '').includes('json')) problems.push(`API through Vite proxy answered HTTP ${api.status} (expected JSON 404 from the backend on 127.0.0.1:8080)`);
+  } catch (e) { problems.push(`API not reachable through ${url}/api (${e.cause?.code || e.message}). Start it: cd backend && mvnw.cmd spring-boot:run`); }
+  return problems;
+}
+
+const problems = await prerequisites();
+if (problems.length) {
+  console.error('PREREQUISITES MISSING (servers are not started by this script):\n - ' + problems.join('\n - '));
+  process.exit(2);
+}
+
+await mkdir(shotsDir, { recursive: true });
+try {
+  browser = await chromium.launch();
+  version = browser.version();
+  for (const g of selected) await runGroup(g, flows[g], { expected4xx: g === 'protegido' ? [{ method: 'POST', path: '/api/sesiones/:id/citas', status: 409 }] : [] });
+} catch (e) {
+  console.error('Runner failure:', e);
+  results.push({ group: 'runner', ok: false, checks: [{ check: 'runner', ok: false, error: String(e.stack || e) }] });
+} finally {
+  await browser?.close().catch(() => {});
+}
+
+const totals = {};
+for (const g of results) for (const [k, v] of Object.entries(g.api || {})) totals[k] = (totals[k] || 0) + v;
+const ok = results.length > 0 && results.every((g) => g.ok);
+await writeFile(evidencePath, JSON.stringify({ probe: 'customer-app real-browser smoke', startedAt, finishedAt: new Date().toISOString(), url, browser: { name: 'chromium', version }, groupsRun: selected, ok, apiStatusCounts: totals, results }, null, 2) + '\n');
+console.log(`${ok ? 'ALL CHECKS PASSED' : 'FAILED'} — groups: ${selected.join(', ')} — evidence: .tools/browser-evidence.json`);
+process.exit(ok ? 0 : 1);

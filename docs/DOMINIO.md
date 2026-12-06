@@ -25,6 +25,19 @@ Una cita conserva precio e intervalo reservados separados del servicio actual. P
 | 03 | ServicioBasicoDefectuoso extends ServicioPremium; sobrescribe precio/duración, no puntos | Básico y premium hermanos | Dos básicos generan 6 puntos y canje deja 1; RN-05 |
 | 04 | Acreditador usa constante 3 sin despacho | Jerarquía correcta y calcularPuntos | Mismo resultado que 03 por causa distinta; RN-05 |
 
+### Composición de la sesión APLICACION
+
+La app del cliente usa un modo adicional, `APLICACION` con escenario `UNICO`, que **compone objetos reales de tres variantes** sin añadir lógica defectuosa nueva:
+
+| EXP | En APLICACION | Objeto reutilizado |
+|---|---|---|
+| 01 | Compuesto | `FidelizacionPorReserva` (acredita al reservar) |
+| 02 | Compuesto | `CitaExpuesta` (setter solo de servicio) |
+| 03 | Compuesto | `ServicioBasicoDefectuoso extends ServicioPremium` |
+| 04 | **No compuesto** | `FidelizacionConstante` queda fuera |
+
+EXP-04 no se compone porque, al acreditar al reservar (EXP-01), `alCompletar` nunca acredita y la constante 3 no llegaría a ejecutarse; el usuario aceptó mantener las definiciones y demostrarlo en su modo aislado, las pruebas y la guía. Fixture UNICO: `cliente-a` (Lucía Andrade, sin citas ni puntos), `cliente-b` (Mateo Quiroga, básico 10:30) y `cliente-c` (Valentina Rojas, básico 11:00), ambos pagados 5.00 y confirmados, con 3 puntos cada uno. Los modos aislados y CONTROL no cambian.
+
 La constante 3 de EXP-04 es el defecto pedido, no evidencia fabricada. La referencia del catálogo permanece 1/3. El historial de acreditaciones permite diagnosticar infracciones aun después de consumir puntos. La finalización defectuosa de EXP-02 usa el precio registrado: no añadir validación externa que corrija el experimento.
 
 ## Fuentes y decisiones
