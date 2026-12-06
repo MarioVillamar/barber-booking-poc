@@ -1,78 +1,201 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
-const state = {id:'s1', modo:'CONTROL', escenario:'C', catalogo:[{codigo:'BASICO',nombre:'Básico',precio:'10.00',duracionMinutos:30,puntos:1}], clientes:[{id:'cliente-a',nombre:'Cliente A',puntos:0,recompensas:0}], barberos:[{id:'barbero-1',nombre:'Barbero 1'}], citas:[], diagnostico:{esperado:'Hipótesis de referencia',observado:'Sin prestaciones',impacto:'Sin impacto',violaciones:[]}};
-function serve() {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(state)));
-}
-async function create() { fireEvent.click(screen.getByRole('button',{name:'Crear sesión'})); await screen.findByText('Sesión creada.'); }
-describe('laboratorio', () => {
-  it('muestra datos reales y reserva con el cuerpo público, sin calcular elegibilidad', async () => {
-    const fetcher=serve(); render(<App/>); await create();
-    fireEvent.change(screen.getByLabelText('Inicio local'),{target:{value:'2026-01-15T12:00'}});
-    fireEvent.click(screen.getByRole('button',{name:'Reservar'}));
-    await waitFor(()=>expect(fetcher).toHaveBeenLastCalledWith('/api/sesiones/s1/citas',expect.objectContaining({body:JSON.stringify({clienteId:'cliente-a',barberoId:'barbero-1',servicio:'BASICO',inicio:'2026-01-15T12:00'})})));
-    await screen.findByText('Reserva registrada.');
-    expect(screen.getByText('Sin prestaciones')).toBeInTheDocument();
+import { cita, json, rechazo, servidor, sesion } from './test-utils';
+
+const S = '/api/sesiones/s1';
+const abrir = async () => { render(<App />); await screen.findByText('Hola, Valeria Andrade'); };
+const clic = (nombre: string | RegExp) => fireEvent.click(screen.getByRole('button', { name: nombre }));
+
+beforeEach(() => { localStorage.clear(); localStorage.setItem('barberbooking.sesion', 's1'); });
+
+describe('sesión', () => {
+  it('reutiliza el id guardado y saluda con el nombre de la API', async () => {
+    const { llamadas } = servidor(sesion());
+    await abrir();
+    expect(llamadas()).toEqual([`GET ${S}`]);
   });
-  it('tras rechazo consulta GET y conserva evidencia antes/después', async () => {
-    const fetcher=serve(); render(<App/>); await create();
-    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({codigo:'SALDO',mensaje:'Saldo insuficiente'}),{status:409})).mockResolvedValueOnce(new Response(JSON.stringify({...state,clientes:[{...state.clientes[0],puntos:2}]})));
-    fireEvent.click(screen.getByRole('button',{name:'Canjear recompensa'}));
-    await screen.findByRole('alert');
-    expect(screen.getByRole('alert')).toHaveTextContent('Saldo insuficiente');
-    expect(fetcher).toHaveBeenLastCalledWith('/api/sesiones/s1',expect.objectContaining({method:'GET'}));
-    expect(screen.getByTestId('antes')).toHaveTextContent('"puntos": 0');
-    expect(screen.getByTestId('despues')).toHaveTextContent('"puntos": 2');
-    expect(screen.queryByText('Canje registrado.')).not.toBeInTheDocument();
+  it('si la sesión no existe (404) crea APLICACION/UNICO y guarda el id', async () => {
+    localStorage.setItem('barberbooking.sesion', 'vieja');
+    const { llamadas, cuerpo } = servidor(sesion(), { 'GET /api/sesiones/vieja': [rechazo('Sesión no encontrada', 404)] });
+    await abrir();
+    expect(llamadas()).toEqual(['GET /api/sesiones/vieja', 'POST /api/sesiones']);
+    expect(cuerpo('POST /api/sesiones')).toEqual({ modo: 'APLICACION', escenario: 'UNICO' });
+    expect(localStorage.getItem('barberbooking.sesion')).toBe('s1');
   });
-  it('muestra sin reinterpretar cada violación, incluso varias de una misma cita', async () => {
-    const diagnostic = {esperado:'Referencia publicada',observado:'Resultado observado real',impacto:'Impacto publicado',violaciones:[{regla:'RN-01',citaId:'cita-1',detalle:'Precio registrado distinto'},{regla:'RN-02',citaId:'cita-1',detalle:'Anticipo insuficiente real'},{regla:'RN-03',citaId:'cita-1',detalle:'Duración requerida superpuesta'}]};
-    vi.spyOn(globalThis,'fetch').mockImplementation(async () => new Response(JSON.stringify({...state,diagnostico:diagnostic})));
-    render(<App/>); await create();
-    for (const text of [diagnostic.esperado,diagnostic.observado,diagnostic.impacto]) expect(screen.getByText(text)).toBeInTheDocument();
-    for (const violation of diagnostic.violaciones) expect(screen.getByText(violation.regla + ' · ' + violation.citaId)).toBeInTheDocument();
-    expect(screen.queryByText('Sin violaciones reportadas en este snapshot.')).not.toBeInTheDocument();
+  it('sin id guardado crea la sesión directamente', async () => {
+    localStorage.clear();
+    const { llamadas } = servidor(sesion());
+    await abrir();
+    expect(llamadas()).toEqual(['POST /api/sesiones']);
   });
-  it('expone todos los cuerpos HTTP de pago, cambio, transiciones, canje y reinicio', async () => {
-    const fixture = {...state, escenario:'B', citas:[{id:'cita-1',clienteId:'cliente-a',barberoId:'barbero-1',servicio:'BASICO',estado:'CONFIRMADA',inicio:'2026-01-15T10:00:00',finReservado:'2026-01-15T10:30:00',finRequerido:'2026-01-15T10:30:00',precioAcordado:'10.00',precioCorrecto:'10.00',duracionReservada:30,duracionRequerida:30,totalPagado:'5.00',saldoPendiente:'5.00',anticipoRequerido:'5.00',pagos:[{monto:'5.00'}]}]};
-    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(fixture)));
-    render(<App/>); await create();
-    async function action(label: string, suffix: string, body: object) {
-      fireEvent.click(screen.getByRole('button',{name:label}));
-      await waitFor(()=>expect(fetcher).toHaveBeenLastCalledWith('/api/sesiones/s1' + suffix,expect.objectContaining({method:'POST',body:JSON.stringify(body)})));
-      await waitFor(()=>expect(screen.getByRole('button',{name:label})).toBeEnabled());
-    }
-    fireEvent.change(screen.getByLabelText('Monto USD (cadena decimal)'),{target:{value:'2.50'}});
-    await action('Registrar pago','/citas/cita-1/pagos',{monto:'2.50'});
-    await action('Cambiar servicio','/citas/cita-1/cambiar-servicio',{servicio:'PREMIUM'});
-    fireEvent.change(screen.getByLabelText('Pago adicional USD (opcional)'),{target:{value:'12.50'}});
-    await action('Cambiar servicio','/citas/cita-1/cambiar-servicio',{servicio:'PREMIUM',pagoAdicional:'12.50'});
-    for (const verb of ['Confirmar','Cancelar','Completar']) await action(verb,'/citas/cita-1/' + verb.toLowerCase(),{});
-    await action('Canjear recompensa','/clientes/cliente-a/canjes',{});
-    await action('Reiniciar sesión actual','/reiniciar',{});
+  it('restablece los datos de demostración solo tras confirmar', async () => {
+    const { llamadas } = servidor(sesion());
+    await abrir();
+    clic('Restablecer datos de demostración');
+    expect(llamadas()).not.toContain(`POST ${S}/reiniciar`);
+    clic('Sí, restablecer');
+    await screen.findByText('Datos restablecidos');
+    expect(llamadas()).toContain(`POST ${S}/reiniciar`);
   });
-  it('crea CONTROL B/C y cada modo aislado con su escenario, conservando la evidencia previa', async () => {
-    const fetcher=serve(); render(<App/>); await create();
-    expect(fetcher).toHaveBeenCalledWith('/api/sesiones',expect.objectContaining({body:'{"modo":"CONTROL","escenario":"C"}'}));
-    fireEvent.change(screen.getByLabelText('Escenario'),{target:{value:'B'}});
-    fireEvent.click(screen.getByRole('button',{name:'Crear sesión'}));
-    await waitFor(()=>expect(fetcher).toHaveBeenLastCalledWith('/api/sesiones',expect.objectContaining({body:'{"modo":"CONTROL","escenario":"B"}'})));
-    for (const [modo,escenario] of [['ENCAPSULAMIENTO','B'],['ABSTRACCION','C'],['HERENCIA','C'],['POLIMORFISMO','C']]) {
-      await waitFor(()=>expect(screen.getByRole('button',{name:'Crear sesión'})).toBeEnabled());
-      fireEvent.change(screen.getByLabelText('Modo'),{target:{value:modo}});
-      fireEvent.click(screen.getByRole('button',{name:'Crear sesión'}));
-      await waitFor(()=>expect(fetcher).toHaveBeenLastCalledWith('/api/sesiones',expect.objectContaining({body:JSON.stringify({modo,escenario})})));
-    }
-    await waitFor(()=>expect(screen.getByRole('button',{name:'Crear sesión'})).toBeEnabled());
-    expect(screen.getAllByText(/Operación anterior/).length).toBe(5);
+});
+
+describe('reservar', () => {
+  it('muestra el catálogo de la API y envía el cuerpo de reserva', async () => {
+    const { cuerpo } = servidor(sesion());
+    await abrir();
+    expect(screen.getByText('$20.00')).toBeInTheDocument();
+    expect(screen.getByText('90 min')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Corte premium/ }));
+    fireEvent.click(screen.getByRole('button', { name: '16 ene' }));
+    fireEvent.click(screen.getByRole('button', { name: '11:30' }));
+    clic('Reservar 11:30 · $20.00');
+    await screen.findByText('Reserva creada');
+    expect(cuerpo(`POST ${S}/citas`)).toEqual({ clienteId: 'cliente-a', barberoId: 'barbero-1', servicio: 'PREMIUM', inicio: '2026-01-16T11:30' });
   });
-  it('si fallan acción y GET no presenta el estado anterior como posterior verificado', async () => {
-    const fetcher=serve(); render(<App/>); await create();
-    fetcher.mockRejectedValue(new TypeError('offline'));
-    fireEvent.click(screen.getByRole('button',{name:'Canjear recompensa'}));
-    await screen.findByRole('alert');
-    expect(screen.getByTestId('despues')).toHaveTextContent('Sin snapshot verificado');
-    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo actualizar');
+  it('marca ocupados los horarios dentro de [inicio, finReservado) de citas activas', async () => {
+    const citas = [
+      cita({ id: 'cita-1', clienteId: 'cliente-b', estado: 'CONFIRMADA', inicio: '2026-01-15T10:00:00', finReservado: '2026-01-15T11:00:00' }),
+      cita({ id: 'cita-2', clienteId: 'cliente-b', estado: 'CANCELADA', inicio: '2026-01-15T14:00:00', finReservado: '2026-01-15T15:00:00' }),
+    ];
+    servidor(sesion(citas));
+    await abrir();
+    const pizarra = screen.getByRole('group', { name: 'Horarios disponibles' });
+    expect(within(pizarra).getByRole('button', { name: /^10:00/ })).toBeDisabled();
+    expect(within(pizarra).getByRole('button', { name: /^10:30/ })).toBeDisabled();
+    expect(within(pizarra).getByRole('button', { name: '11:00' })).toBeEnabled();
+    expect(within(pizarra).getByRole('button', { name: '14:00' })).toBeEnabled();
+    expect(within(pizarra).getAllByText('Ocupado')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: '16 ene' }));
+    expect(within(pizarra).getByRole('button', { name: '10:00' })).toBeEnabled();
+  });
+});
+
+describe('mis citas', () => {
+  it('muestra solo mis citas con importes de la API y sin datos internos', async () => {
+    const mia = cita({ precioCorrecto: '77.77', duracionRequerida: 91 });
+    const ajena = cita({ id: 'cita-9', clienteId: 'cliente-b', precioAcordado: '55.55' });
+    servidor(sesion([mia, ajena]));
+    await abrir();
+    const tarjeta = screen.getByRole('article');
+    expect(tarjeta).toHaveTextContent('Corte básico');
+    expect(tarjeta).toHaveTextContent('Pendiente de pago');
+    expect(tarjeta).toHaveTextContent('Total $10.00');
+    expect(tarjeta).toHaveTextContent('Anticipo $5.00');
+    expect(screen.queryByText(/55\.55/)).not.toBeInTheDocument();
+    const texto = document.body.textContent ?? '';
+    for (const prohibido of ['77.77', 'SECRETO', 'RN-0', 'CONTROL', 'ABSTRACCION', 'ENCAPSULAMIENTO', 'HERENCIA', 'POLIMORFISMO', 'APLICACION', 'UNICO', 'iagn', 'xperiment']) expect(texto).not.toContain(prohibido);
+  });
+  it('sin citas muestra el estado vacío', async () => {
+    servidor(sesion());
+    await abrir();
+    expect(screen.getByText('Aún no tienes citas. Reserva tu primer turno.')).toBeInTheDocument();
+  });
+  it('paga el anticipo y luego confirma, en secuencia', async () => {
+    const { llamadas, cuerpo } = servidor(sesion([cita()]));
+    await abrir();
+    clic('Pagar anticipo $5.00');
+    await screen.findByText('Anticipo pagado y reserva confirmada');
+    expect(llamadas().slice(1)).toEqual([`POST ${S}/citas/cita-3/pagos`, `POST ${S}/citas/cita-3/confirmar`]);
+    expect(cuerpo(`POST ${S}/citas/cita-3/pagos`)).toEqual({ monto: '5.00' });
+  });
+  it('si falla la confirmación refresca y avisa que el pago quedó registrado', async () => {
+    const { llamadas } = servidor(sesion([cita()]), { [`POST ${S}/citas/cita-3/confirmar`]: [rechazo('Anticipo insuficiente')] });
+    await abrir();
+    clic('Pagar anticipo $5.00');
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('El pago quedó registrado, pero no se pudo confirmar la reserva: Anticipo insuficiente');
+    expect(llamadas().at(-1)).toBe(`GET ${S}`);
+    expect(screen.queryByText('Anticipo pagado y reserva confirmada')).not.toBeInTheDocument();
+  });
+  it('cancela una reserva pendiente', async () => {
+    const { llamadas } = servidor(sesion([cita()]));
+    await abrir();
+    clic('Cancelar reserva');
+    await screen.findByText('Reserva cancelada');
+    expect(llamadas()).toContain(`POST ${S}/citas/cita-3/cancelar`);
+  });
+  it('paga el saldo con el monto de saldoPendiente y lo oculta cuando es 0.00', async () => {
+    const confirmada = cita({ estado: 'CONFIRMADA', totalPagado: '5.00', saldoPendiente: '5.00' });
+    const { cuerpo } = servidor(sesion([confirmada]));
+    await abrir();
+    clic('Pagar saldo $5.00');
+    await screen.findByText('Saldo pagado');
+    expect(cuerpo(`POST ${S}/citas/cita-3/pagos`)).toEqual({ monto: '5.00' });
+  });
+  it('no ofrece pagar saldo cuando no hay saldo', async () => {
+    servidor(sesion([cita({ estado: 'CONFIRMADA', totalPagado: '10.00', saldoPendiente: '0.00' })]));
+    await abrir();
+    expect(screen.queryByRole('button', { name: /Pagar saldo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cambiar servicio' })).toBeInTheDocument();
+  });
+  it('cambia el servicio con y sin pago adicional (se omite el campo vacío)', async () => {
+    const confirmada = cita({ estado: 'CONFIRMADA', totalPagado: '5.00', saldoPendiente: '5.00' });
+    const { cuerpo, fetcher } = servidor(sesion([confirmada]));
+    await abrir();
+    clic('Cambiar servicio');
+    fireEvent.click(screen.getByRole('radio', { name: /Corte premium.*\$20\.00.*90 min/ }));
+    clic('Confirmar cambio de servicio');
+    await screen.findByText('Servicio cambiado');
+    expect(cuerpo(`POST ${S}/citas/cita-3/cambiar-servicio`)).toEqual({ servicio: 'PREMIUM' });
+    fetcher.mockClear();
+    clic('Cambiar servicio');
+    fireEvent.click(screen.getByRole('radio', { name: /Corte premium/ }));
+    fireEvent.change(screen.getByLabelText('Pago adicional (opcional)'), { target: { value: '10.00' } });
+    clic('Confirmar cambio de servicio');
+    await waitFor(() => expect(cuerpo(`POST ${S}/citas/cita-3/cambiar-servicio`)).toEqual({ servicio: 'PREMIUM', pagoAdicional: '10.00' }));
+  });
+  it('simula la atención como acción de la barbería', async () => {
+    const { llamadas } = servidor(sesion([cita({ estado: 'CONFIRMADA', saldoPendiente: '0.00' })]));
+    await abrir();
+    clic('✂ Simular atención · barbería');
+    await screen.findByText('Cita atendida');
+    expect(llamadas()).toContain(`POST ${S}/citas/cita-3/completar`);
+  });
+  it('citas atendidas o canceladas no tienen acciones y muestran su estado en texto', async () => {
+    servidor(sesion([cita({ id: 'a', estado: 'COMPLETADA' }), cita({ id: 'b', estado: 'CANCELADA' })]));
+    await abrir();
+    expect(screen.getByText('Atendida')).toBeInTheDocument();
+    expect(screen.getByText('Cancelada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pagar|Cancelar reserva|Cambiar|Simular/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('mis puntos y errores', () => {
+  it('muestra puntos de la API y canjea', async () => {
+    const { llamadas } = servidor(sesion([], 6));
+    await abrir();
+    expect(screen.getByLabelText('Puntos acumulados')).toHaveTextContent('6');
+    expect(screen.getByText('5 puntos = 1 corte básico de regalo')).toBeInTheDocument();
+    clic('Canjear 5 puntos');
+    await screen.findByText('Canje realizado');
+    expect(llamadas()).toContain(`POST ${S}/clientes/cliente-a/canjes`);
+  });
+  it('ante un rechazo muestra el mensaje de la API, refresca con GET y no finge éxito', async () => {
+    const { llamadas } = servidor(sesion(), { [`POST ${S}/clientes/cliente-a/canjes`]: [rechazo('Puntos insuficientes')] });
+    await abrir();
+    clic('Canjear 5 puntos');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo canjear los puntos: Puntos insuficientes');
+    expect(llamadas().at(-1)).toBe(`GET ${S}`);
+    expect(screen.queryByText('Canje realizado')).not.toBeInTheDocument();
+  });
+  it('un error de red lo dice y no se reintenta la mutación', async () => {
+    const { fetcher, llamadas } = servidor(sesion());
+    await abrir();
+    fetcher.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    clic('Canjear 5 puntos');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar');
+    expect(llamadas().filter((l) => l.includes('canjes'))).toHaveLength(1);
+  });
+  it('deshabilita los controles mientras la acción está pendiente', async () => {
+    const { fetcher } = servidor(sesion());
+    await abrir();
+    let liberar = () => {};
+    fetcher.mockImplementationOnce(() => new Promise<Response>((r) => { liberar = () => r(json(sesion([], 5))); }));
+    clic('Canjear 5 puntos');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Canjear 5 puntos' })).toBeDisabled());
+    liberar();
+    await screen.findByText('Canje realizado');
+    expect(screen.getByRole('button', { name: 'Canjear 5 puntos' })).toBeEnabled();
   });
 });

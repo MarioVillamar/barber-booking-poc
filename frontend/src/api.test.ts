@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { request } from './api';
+import { abrirSesion, request, CLAVE_SESION } from './api';
 describe('adaptador HTTP', () => {
   it('envía importes decimales como cadenas sin transformación', async () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
@@ -13,5 +13,24 @@ describe('adaptador HTTP', () => {
   it('informa una caída de red en español', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(request('/s')).rejects.toThrow('No se pudo conectar');
+  });
+});
+describe('abrirSesion', () => {
+  it('el error HTTP conserva el estado y muestra solo el mensaje de la API', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({codigo:'X', mensaje:'No existe'}), {status:404}));
+    await expect(request('/s')).rejects.toMatchObject({ status: 404, message: 'No existe' });
+  });
+  it('dos aperturas simultáneas crean una sola sesión y guardan ese mismo id', async () => {
+    localStorage.removeItem(CLAVE_SESION);
+    let contador = 0;
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      contador += 1;
+      return new Response(JSON.stringify({ id: 'sesion-' + contador }), { status: 201 });
+    });
+    const [primera, segunda] = await Promise.all([abrirSesion(), abrirSesion()]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(primera.id).toBe('sesion-1');
+    expect(segunda.id).toBe('sesion-1');
+    expect(localStorage.getItem(CLAVE_SESION)).toBe('sesion-1');
   });
 });

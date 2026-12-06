@@ -1,229 +1,52 @@
-EVIDENCIA HISTÓRICA DE TDD — conservada, no es la ejecución final.
-Comando original: npm test; exit 1; Vitest 3.2.3; seis pruebas fallidas.
-Debajo se conserva stdout/stderr original con sus secuencias ANSI.
+EVIDENCIA TDD — aplicación de cliente (T6). Sustituye al RED obsoleto del laboratorio.
+RED: comando npm test (vitest run) con App.tsx reducido a un stub y api.ts anterior; exit 1; 21 pruebas fallidas, 3 pasadas (24).
+Las 20 pruebas de App fallaron porque no existe la interfaz (sin saludo, reserva, citas, puntos, avisos) y 1 de api.test.ts porque ApiError/status no existían.
+Resumen de la salida (sin secuencias ANSI):
 
-CONTINUACIÓN DE DEPENDENCIAS
-RED de seguridad: npm audit --json; exit 1; 4 paquetes vulnerables.
-JSON original: audit-before.json; stderr: audit-before.stderr.txt; exit: audit-before.exit.txt.
-GREEN de seguridad: npm audit --json; exit 0; 0 vulnerabilidades, incluyendo devDependencies.
-JSON posterior: audit-after.json; stderr: audit-after.stderr.txt; exit: audit-after.exit.txt.
-GREEN de comportamiento: npm test con Vitest 4.1.12; 9/9 pruebas, exit 0.
-Salida posterior: test-after.stdout.txt, test-after.stderr.txt, test-after.exit.txt.
-No se añadieron/quitaron pruebas ni se modificaron reglas de negocio en esta continuación.
-Diagnóstico, rangos y alcance: DEPENDENCY-AUDIT.md.
+      Tests  21 failed | 3 passed (24)
+     × ante un rechazo muestra el mensaje de la API, refresca con GET y no finge éxito 1013ms
+     × cambia el servicio con y sin pago adicional (se omite el campo vacío) 1017ms
+     × cancela una reserva pendiente 1019ms
+     × citas atendidas o canceladas no tienen acciones y muestran su estado en texto 1004ms
+     × deshabilita los controles mientras la acción está pendiente 1014ms
+     × el error HTTP conserva el estado y muestra solo el mensaje de la API 14ms
+     × marca ocupados los horarios dentro de [inicio, finReservado) de citas activas 1013ms
+     × muestra el catálogo de la API y envía el cuerpo de reserva 1012ms
+     × muestra puntos de la API y canjea 1015ms
+     × muestra solo mis citas con importes de la API y sin datos internos 1015ms
+     × no ofrece pagar saldo cuando no hay saldo 1010ms
+     × paga el anticipo y luego confirma, en secuencia 1009ms
+     × paga el saldo con el monto de saldoPendiente y lo oculta cuando es 0.00 1017ms
+     × restablece los datos de demostración solo tras confirmar 1017ms
+     × reutiliza el id guardado y saluda con el nombre de la API 1050ms
+     × si falla la confirmación refresca y avisa que el pago quedó registrado 1013ms
+     × si la sesión no existe (404) crea APLICACION/UNICO y guarda el id 1013ms
+     × simula la atención como acción de la barbería 1005ms
+     × sin citas muestra el estado vacío 1013ms
+     × sin id guardado crea la sesión directamente 1009ms
+     × un error de red lo dice y no se reintenta la mutación 1010ms
+ FAIL  src/App.test.tsx > mis citas > cambia el servicio con y sin pago adicional (se omite el campo vacío)
+ FAIL  src/App.test.tsx > mis citas > cancela una reserva pendiente
+ FAIL  src/App.test.tsx > mis citas > citas atendidas o canceladas no tienen acciones y muestran su estado en texto
+ FAIL  src/App.test.tsx > mis citas > muestra solo mis citas con importes de la API y sin datos internos
+ FAIL  src/App.test.tsx > mis citas > no ofrece pagar saldo cuando no hay saldo
+ FAIL  src/App.test.tsx > mis citas > paga el anticipo y luego confirma, en secuencia
+ FAIL  src/App.test.tsx > mis citas > paga el saldo con el monto de saldoPendiente y lo oculta cuando es 0.00
+ FAIL  src/App.test.tsx > mis citas > si falla la confirmación refresca y avisa que el pago quedó registrado
+ FAIL  src/App.test.tsx > mis citas > simula la atención como acción de la barbería
+ FAIL  src/App.test.tsx > mis citas > sin citas muestra el estado vacío
+ FAIL  src/App.test.tsx > mis puntos y errores > ante un rechazo muestra el mensaje de la API, refresca con GET y no finge éxito
+ FAIL  src/App.test.tsx > mis puntos y errores > deshabilita los controles mientras la acción está pendiente
+ FAIL  src/App.test.tsx > mis puntos y errores > muestra puntos de la API y canjea
+ FAIL  src/App.test.tsx > mis puntos y errores > un error de red lo dice y no se reintenta la mutación
+ FAIL  src/App.test.tsx > reservar > marca ocupados los horarios dentro de [inicio, finReservado) de citas activas
+ FAIL  src/App.test.tsx > reservar > muestra el catálogo de la API y envía el cuerpo de reserva
+ FAIL  src/App.test.tsx > sesión > restablece los datos de demostración solo tras confirmar
+ FAIL  src/App.test.tsx > sesión > reutiliza el id guardado y saluda con el nombre de la API
+ FAIL  src/App.test.tsx > sesión > si la sesión no existe (404) crea APLICACION/UNICO y guarda el id
+ FAIL  src/App.test.tsx > sesión > sin id guardado crea la sesión directamente
+ FAIL  src/api.test.ts > abrirSesion > el error HTTP conserva el estado y muestra solo el mensaje de la API
+ Test Files  2 failed (2)
 
---- SALIDA HISTÓRICA ORIGINAL ---
-
-> barberbooking-laboratorio@1.0.0 test
-> vitest run
-
-
-[1m[46m RUN [49m[22m [36mv3.2.3 [39m[90mC:/Users/mario/Desktop/01_PROYECTOS_DESARROLLO/sofka/proyectos/poc-semana-02/baber-booking/frontend[39m
-
- [31m❯[39m src/api.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[32m 25[2mms[22m[39m
-[31m   [31m×[31m adaptador HTTP[2m > [22menvía importes decimales como cadenas sin transformación[39m[32m 11[2mms[22m[39m
-[31m     → Pendiente de implementar[39m
-[31m   [31m×[31m adaptador HTTP[2m > [22mconserva el rechazo del backend, nunca lo convierte en éxito[39m[32m 11[2mms[22m[39m
-[31m     → expected [Function] to throw error including 'Anticipo insuficiente' but got 'Pendiente de implementar'[39m
-[31m   [31m×[31m adaptador HTTP[2m > [22minforma una caída de red en español[39m[32m 2[2mms[22m[39m
-[31m     → expected [Function] to throw error including 'No se pudo conectar' but got 'Pendiente de implementar'[39m
- [31m❯[39m src/App.test.tsx [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[32m 154[2mms[22m[39m
-[31m   [31m×[31m laboratorio[2m > [22mmuestra datos reales y reserva con el cuerpo público, sin calcular elegibilidad[39m[32m 123[2mms[22m[39m
-[31m     → Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-[31m   [31m×[31m laboratorio[2m > [22mtras rechazo consulta GET y conserva evidencia antes/después[39m[32m 14[2mms[22m[39m
-[31m     → Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-[31m   [31m×[31m laboratorio[2m > [22msi fallan acción y GET no presenta el estado anterior como posterior verificado[39m[32m 14[2mms[22m[39m
-[31m     → Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-
-[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 6 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
-
-[41m[1m FAIL [22m[49m src/api.test.ts[2m > [22madaptador HTTP[2m > [22menvía importes decimales como cadenas sin transformación
-[31m[1mError[22m: Pendiente de implementar[39m
-[36m [2m❯[22m request src/api.ts:[2m1:88[22m[39m
-    [90m  1| [39mexport async function request(_path: string, _body?: object): Promise<…
-    [90m   | [39m                                                                                       [31m^[39m
-    [90m  2| [39m
-[90m [2m❯[22m src/api.test.ts:[2m6:11[22m[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯[22m[39m
-
-[41m[1m FAIL [22m[49m src/api.test.ts[2m > [22madaptador HTTP[2m > [22mconserva el rechazo del backend, nunca lo convierte en éxito
-[31m[1mAssertionError[22m: expected [Function] to throw error including 'Anticipo insuficiente' but got 'Pendiente de implementar'[39m
-
-Expected: [32m"Anticipo insuficiente"[39m
-Received: [31m"Pendiente de implementar"[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯[22m[39m
-
-[41m[1m FAIL [22m[49m src/api.test.ts[2m > [22madaptador HTTP[2m > [22minforma una caída de red en español
-[31m[1mAssertionError[22m: expected [Function] to throw error including 'No se pudo conectar' but got 'Pendiente de implementar'[39m
-
-Expected: [32m"[7mNo se pudo conec[27mtar"[39m
-Received: [31m"[7mPendiente de implemen[27mtar"[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯[22m[39m
-
-[41m[1m FAIL [22m[49m src/App.test.tsx[2m > [22mlaboratorio[2m > [22mmuestra datos reales y reserva con el cuerpo público, sin calcular elegibilidad
-[31m[1mTestingLibraryElementError[22m: Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
-[36m [2m❯[22m create src/App.test.tsx:[2m8:50[22m[39m
-    [90m  6| [39m  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(…
-    [90m  7| [39m}
-    [90m  8| [39masync function create() { fireEvent.click(screen.getByRole('button',{n…
-    [90m   | [39m                                                 [31m^[39m
-    [90m  9| [39m[34mdescribe[39m([32m'laboratorio'[39m[33m,[39m () [33m=>[39m {
-    [90m 10| [39m  it('muestra datos reales y reserva con el cuerpo público, sin calcul…
-[90m [2m❯[22m src/App.test.tsx:[2m11:50[22m[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯[22m[39m
-
-[41m[1m FAIL [22m[49m src/App.test.tsx[2m > [22mlaboratorio[2m > [22mtras rechazo consulta GET y conserva evidencia antes/después
-[31m[1mTestingLibraryElementError[22m: Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
-[36m [2m❯[22m create src/App.test.tsx:[2m8:50[22m[39m
-    [90m  6| [39m  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(…
-    [90m  7| [39m}
-    [90m  8| [39masync function create() { fireEvent.click(screen.getByRole('button',{n…
-    [90m   | [39m                                                 [31m^[39m
-    [90m  9| [39m[34mdescribe[39m([32m'laboratorio'[39m[33m,[39m () [33m=>[39m {
-    [90m 10| [39m  it('muestra datos reales y reserva con el cuerpo público, sin calcul…
-[90m [2m❯[22m src/App.test.tsx:[2m18:50[22m[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯[22m[39m
-
-[41m[1m FAIL [22m[49m src/App.test.tsx[2m > [22mlaboratorio[2m > [22msi fallan acción y GET no presenta el estado anterior como posterior verificado
-[31m[1mTestingLibraryElementError[22m: Unable to find an accessible element with the role "button" and name "Crear sesión"
-
-Here are the accessible roles:
-
-  heading:
-
-  Name "Laboratorio pendiente":
-  [36m<h1 />[31m
-
-  --------------------------------------------------
-
-Ignored nodes: comments, script, style
-[36m<body>[31m
-  [36m<div>[31m
-    [36m<h1>[31m
-      [0mLaboratorio pendiente[0m
-    [36m</h1>[31m
-  [36m</div>[31m
-[36m</body>[31m[39m
-[90m [2m❯[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
-[90m [2m❯[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
-[36m [2m❯[22m create src/App.test.tsx:[2m8:50[22m[39m
-    [90m  6| [39m  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(…
-    [90m  7| [39m}
-    [90m  8| [39masync function create() { fireEvent.click(screen.getByRole('button',{n…
-    [90m   | [39m                                                 [31m^[39m
-    [90m  9| [39m[34mdescribe[39m([32m'laboratorio'[39m[33m,[39m () [33m=>[39m {
-    [90m 10| [39m  it('muestra datos reales y reserva con el cuerpo público, sin calcul…
-[90m [2m❯[22m src/App.test.tsx:[2m29:50[22m[39m
-
-[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯[22m[39m
-
-
-[2m Test Files [22m [1m[31m2 failed[39m[22m[90m (2)[39m
-[2m      Tests [22m [1m[31m6 failed[39m[22m[90m (6)[39m
-[2m   Start at [22m 12:46:12
-[2m   Duration [22m 2.74s[2m (transform 100ms, setup 1.02s, collect 126ms, tests 179ms, environment 2.70s, prepare 441ms)[22m
+GREEN: npm test con la implementación: 24/24 pruebas, exit 0; npm run build exitoso; npm audit --json: 0 vulnerabilidades.
+Las pruebas usan fetch simulado: no son evidencia de un recorrido real contra el backend.

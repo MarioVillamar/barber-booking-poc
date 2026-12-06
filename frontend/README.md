@@ -1,6 +1,6 @@
-# Laboratorio React — BarberBooking
+# Filo · barbería — aplicación del cliente
 
-React 19.1.0, TypeScript 5.8.3, Vite 6.4.6 y Vitest 4.1.12; versiones exactas en `package.json` y resolución en `package-lock.json`. Node 22.x (validado con 22.16.0), npm 10.9.2. CSS local, sin servicios externos.
+Aplicación React de una barbería ficticia de Quito donde la clienta `cliente-a` reserva turnos, paga, cambia de servicio, consulta sus puntos y canjea regalos. React 19.1.0, TypeScript 5.8.3, Vite 6.4.6 y Vitest 4.1.12; versiones exactas en `package.json` y resolución en `package-lock.json`. Node 22.x (validado con 22.16.0), npm 10.9.2. CSS local y fuentes del sistema, sin servicios externos.
 
 ## Ejecutar
 
@@ -13,32 +13,27 @@ npm run build
 npm run dev
 ```
 
-El backend debe ejecutarse en `127.0.0.1:8080`; Vite escucha solo en loopback y reenvía `/api` al backend. No se modifica el contrato de `../docs/API.md`.
+El backend debe ejecutarse en `127.0.0.1:8080`; Vite escucha solo en loopback y reenvía `/api` al backend. Contrato: `../docs/API.md` (sección «Aplicación del cliente»).
 
-## Reproducción
+## Cómo funciona
 
-1. Seleccionar modo y crear sesión. La configuración superior corresponde a la **próxima** sesión; el encabezado inferior identifica la sesión activa.
-2. Seguir la guía del modo usando formularios y operaciones públicas. Toda autorización, cálculo de importes/puntos y diagnóstico proviene de Java.
-3. Consultar catálogo, agenda, condiciones económicas, saldos, pagos y diagnóstico. Las hipótesis y los resultados observados se identifican por separado.
-4. Para comparar, seleccionar CONTROL y el mismo escenario, crear una sesión nueva y repetir las operaciones. CONTROL/C empieza vacío: para reproducir herencia/polimorfismo, reservar dos básicos contiguos, pagar `10.00` y confirmar cada uno, antes de completarlos y solicitar canje. No se construyen resultados mediante código de UI.
-5. Reiniciar restaura el fixture de la sesión activa; crear otra sesión no elimina la evidencia visual anterior.
+- Al cargar lee `localStorage["barberbooking.sesion"]` y consulta esa sesión; si falta o responde 404, crea una sesión nueva en el backend y guarda su id (`src/api.ts`, único adaptador de red).
+- Secciones: **Reservar** (servicio → día → horario en la «pizarra de turnos»), **Mis citas** (pagar anticipo, cancelar, pagar saldo, cambiar servicio, simular la atención de la barbería) y **Mis puntos** (canje). En móvil se cambia de sección con la barra inferior; desde 960 px se muestran en dos columnas.
+- El frontend no calcula reglas de negocio: precios, puntos, importes y autorización los decide el backend. Los horarios «Ocupado» solo reflejan las citas pendientes/confirmadas del estado recibido. Los rechazos se muestran como «No se pudo <acción>: <mensaje>» y van seguidos de un GET de refresco; las mutaciones no se reintentan.
+- El pie ofrece «Restablecer datos de demostración» con confirmación en línea.
+- Código: `App` (sesión, acciones, avisos), `Reservar` + `PizarraTurnos`, `MisCitas`, `MisPuntos`, `format.ts` (solo formato de texto), `types.ts` (contrato de la API).
 
-Cada solicitud conserva el snapshot anterior y el posterior. Tras cualquier fallo HTTP o de red se intenta GET de la sesión conocida. Si GET también falla, no se fabrica un snapshot posterior: el panel declara que el estado visible es el último conocido. No se reintentan mutaciones automáticamente.
+## Pruebas
 
-## Comprobaciones y límites
+- `src/api.test.ts`: importes como cadenas, errores HTTP con su estado, caída de red.
+- `src/App.test.tsx` (fetch simulado con `src/test-utils.ts`): sesión guardada reutilizada y creación tras 404, reinicio con confirmación, cuerpo de reserva, horarios ocupados desde el estado, anticipo + confirmación en secuencia y fallo parcial, cancelar, pagar saldo, cambio de servicio con y sin pago adicional, simular atención, canje, rechazo con GET de refresco, error de red, controles deshabilitados durante la acción y ausencia de datos internos en pantalla.
+- RED/GREEN en `red-evidence.txt` (RED: 21 de 24 pruebas fallidas; GREEN: 24/24). Después se añadió la prueba de apertura simultánea de sesión (RED: dos `POST`; GREEN: uno), total **25/25**.
+- Son pruebas con fetch simulado. El recorrido real contra el backend está en `../scripts/browser-smoke.mjs` (ver README raíz).
 
-- `src/api.test.ts`: cadenas decimales, errores HTTP y caída de red.
-- `src/App.test.tsx`: cuerpos públicos de todas las acciones, creación por modo/escenario, ausencia de filtrado por elegibilidad, rechazo seguido de GET, fallo del refresco, conservación de evidencia y visualización de múltiples violaciones.
-- RED observado: 6 pruebas fallidas con implementaciones pendientes; salida completa de `npm test` en `red-evidence.txt` (exit 1). La primera ejecución previa a los stubs falló por módulos aún inexistentes.
-- GREEN final: 9/9 pruebas; `tsc -b && vite build` exitoso. Son pruebas con fetch simulado, **no evidencia de un recorrido real en navegador/API**. La integración real se verificó por separado: `node scripts/browser-smoke.mjs` desde la raíz completó 11 comprobaciones y 92 respuestas API mediante Chromium141/Vite/API, sin mocks, exit0. El verificador independiente también aprobó9/9 pruebas,build y audit0 en una copia aislada.
-- Auditoría corregida: el primer `npm audit --json` conservado terminó con exit 1 y **4 paquetes vulnerables (1 moderado, 1 alto, 2 críticos)**. Los pins previos Vite 6.4.1/Vitest 3.2.6 aún estaban afectados. Ahora Vite 6.4.6 y Vitest 4.1.12, con lockfile y overrides referenciando esos mismos pins, terminan con **0 vulnerabilidades conocidas**, exit 0, incluyendo dependencias de desarrollo. `npm ci` limpio, 9/9 pruebas y build también terminaron con exit 0. No se usaron `audit fix`, `--force`, omisiones de dependencias ni desactivación de auditoría. Ver [diagnóstico completo y evidencia](DEPENDENCY-AUDIT.md). Sigue la deprecación no bloqueante de `whatwg-encoding`; una auditoría limpia no garantiza ausencia de vulnerabilidades desconocidas.
-- La primera descarga y un comando combinado de instalación/pruebas/build excedieron el límite de 30 s. Se preservó el lockfile y se repitieron instalación limpia y validaciones separadas exitosamente.
-- Historial de evidencia en memoria de React, sin persistencia entre recargas; no contiene datos reales. El backend conserva la autoridad de estado. No se introducen helpers compartidos ni cambios históricos: diferencial histórico no aplicable.
+## Dependencias y auditoría
 
-## Trazabilidad de revisión
+Las dependencias no cambiaron en esta versión. `npm audit --json` termina con **0 vulnerabilidades conocidas**, incluyendo dependencias de desarrollo.
 
-- **S4 / PRD §8:** todas las acciones públicas, CONTROL B/C manual en sesión separada, snapshots antes/después y diagnósticos completos. No se calcula elegibilidad ni se ocultan operaciones por estado de negocio.
-- **S6:** sin cambios backend, persistencia, autenticación, pagos reales, reglas nuevas o observaciones prefabricadas. Formularios solo transportan datos al contrato fijo.
-- **S5 frontend:** instalación limpia, pruebas, build, auditoría y recorrido real de navegador/proxy ejecutados. Ver [README raíz](../README.md) para reproducir el probe, evidencia y límites.
-- **Revisión nativa:** el commit `ff07814` superó el presupuesto de contexto antes de crear autoridad o ejecutar revisores. Por decisión explícita del usuario se conserva sin revisión nativa; no se afirma aprobación. RDD global no se desactivó. La verificación funcional e independiente sí pasó.
-- No se realizó una auditoría completa de accesibilidad ni explotación de vulnerabilidades. Se comprobó visualmente la captura desktop y mediante navegador el acceso a diez controles esenciales a375/1440px sin desbordamiento de documento.
+- Historial: el primer `npm audit --json` conservado (`audit-before.json`) terminó con exit 1 y **4 paquetes vulnerables (1 moderado, 1 alto, 2 críticos)**; los pins previos Vite 6.4.1/Vitest 3.2.6 aún estaban afectados. Con Vite 6.4.6 y Vitest 4.1.12, lockfile y overrides referenciando esos mismos pins, la auditoría posterior (`audit-after.json`) dio 0 vulnerabilidades, exit 0. No se usaron `audit fix`, `--force`, omisiones de dependencias ni desactivación de auditoría. Ver [diagnóstico completo y evidencia](DEPENDENCY-AUDIT.md).
+- Sigue la deprecación no bloqueante de `whatwg-encoding`; una auditoría limpia no garantiza ausencia de vulnerabilidades desconocidas.
+- No se realizó una auditoría completa de accesibilidad. Los pares de color de `src/styles.css` se calcularon contra WCAG AA; el texto Fieltro sobre Latón (4.4:1) solo se usa en tamaño grande y negrita.

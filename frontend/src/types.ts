@@ -14,11 +14,3 @@ export interface Sesion {
   id: string; modo: string; escenario: string; catalogo: Servicio[]; clientes: Cliente[];
   barberos: Barbero[]; citas: Cita[]; diagnostico: Diagnostico;
 }
-export const modos = {
-  CONTROL: 'CONTROL · referencia protegida',
-  ABSTRACCION: '01 · Abstracción',
-  ENCAPSULAMIENTO: '02 · Encapsulamiento',
-  HERENCIA: '03 · Herencia',
-  POLIMORFISMO: '04 · Polimorfismo',
-} as const;
-export type Modo = keyof typeof modos;

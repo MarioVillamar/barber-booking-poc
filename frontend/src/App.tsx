@@ -1,130 +1,137 @@
-import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
-import { request } from './api';
-import { modos } from './types';
-import type { Modo, Sesion } from './types';
-import { StateView } from './StateView';
+import { useEffect, useState } from 'react';
+import { abrirSesion, request } from './api';
+import { MisCitas } from './MisCitas';
+import type { AccionesCita } from './MisCitas';
+import { MisPuntos } from './MisPuntos';
+import { Reservar } from './Reservar';
+import type { Cita, Sesion } from './types';
 
-interface Evidence { action: string; before: Sesion | null; after: Sesion | null; result: string }
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label>{label}{children}</label>;
-}
-const guides = {
-  CONTROL: 'Repita las mismas operaciones del experimento en una sesión independiente. Para comparar herencia/polimorfismo en C, reserve dos básicos, pague 10.00 y confirme cada uno antes de completarlos.',
-  ABSTRACCION: 'Escenario C: reserve cinco básicos en horarios disponibles, cancele cada reserva sin pagos y solicite canje. Observe el origen de los puntos.',
-  ENCAPSULAMIENTO: 'Escenario B: cambie cita-1 a premium sin pago adicional. Consulte las condiciones, pague el saldo registrado y complete. Repita en CONTROL/B.',
-  HERENCIA: 'Escenario C: complete los dos básicos ya confirmados y pagados; después solicite canje. Repita las operaciones equivalentes en CONTROL/C.',
-  POLIMORFISMO: 'Escenario C: complete los dos básicos ya confirmados y pagados; después solicite canje. La causa Java difiere de herencia. Repita en CONTROL/C.',
-} as const;
+const CLIENTE = 'cliente-a';
+const BARBERO = 'barbero-1';
+type Seccion = 'reservar' | 'citas' | 'puntos';
+const SECCIONES: { id: Seccion; nombre: string }[] = [
+  { id: 'reservar', nombre: 'Reservar' }, { id: 'citas', nombre: 'Mis citas' }, { id: 'puntos', nombre: 'Mis puntos' },
+];
+
+/** Error cuyo texto ya está redactado para el cliente y se muestra tal cual. */
+class AvisoCompleto extends Error {}
 
 export function App() {
-  const [mode, setMode] = useState<Modo>('CONTROL');
-  const [controlScenario, setControlScenario] = useState('C');
-  const [session, setSession] = useState<Sesion | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [status, setStatus] = useState('Sin sesión. Cree un experimento para comenzar.');
-  const [history, setHistory] = useState<Evidence[]>([]);
-  const [appointment, setAppointment] = useState('');
-  const [client, setClient] = useState('cliente-a');
-  const [barber, setBarber] = useState('barbero-1');
-  const [service, setService] = useState('BASICO');
-  const [start, setStart] = useState('2026-01-15T12:00');
-  const [amount, setAmount] = useState('5.00');
-  const [newService, setNewService] = useState('PREMIUM');
-  const [additional, setAdditional] = useState('');
-  const scenario = mode === 'CONTROL' ? controlScenario : mode === 'ENCAPSULAMIENTO' ? 'B' : 'C';
-  const selected = session?.citas.find(c => c.id === appointment);
-  const latest = history[0];
+  const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [errorInicial, setErrorInicial] = useState('');
+  const [intento, setIntento] = useState(0);
+  const [pendiente, setPendiente] = useState(false);
+  const [exito, setExito] = useState('');
+  const [fallo, setFallo] = useState('');
+  const [seccion, setSeccion] = useState<Seccion>('reservar');
+  const [confirmandoReinicio, setConfirmandoReinicio] = useState(false);
 
-  function accept(next: Sesion) {
-    setSession(next);
-    setAppointment(current => next.citas.some(c => c.id === current) ? current : next.citas[0]?.id ?? '');
-    setClient(current => next.clientes.some(c => c.id === current) ? current : next.clientes[0]?.id ?? '');
-    setBarber(current => next.barberos.some(b => b.id === current) ? current : next.barberos[0]?.id ?? '');
+  useEffect(() => {
+    let vigente = true;
+    setErrorInicial('');
+    abrirSesion().then(
+      (s) => { if (vigente) setSesion(s); },
+      (e: Error) => { if (vigente) setErrorInicial(e.message); },
+    );
+    return () => { vigente = false; };
+  }, [intento]);
+
+  if (!sesion) {
+    return (
+      <main className="arranque">
+        <p className="marca">Filo · barbería</p>
+        {errorInicial
+          ? <><p role="alert">No pudimos abrir tu agenda: {errorInicial}</p><button type="button" className="primario" onClick={() => setIntento(intento + 1)}>Reintentar</button></>
+          : <p role="status">Cargando tu agenda…</p>}
+      </main>
+    );
   }
 
-  async function run(action: string, path: string, body?: object) {
-    const before = session;
-    const operation = (body === undefined ? 'GET ' : 'POST ') + '/api/sesiones' + path;
-    setBusy(true); setError(''); setStatus('Enviando solicitud…');
-    let after: Sesion | null = null;
-    let result = '';
+  const base = '/' + sesion.id;
+  const yo = sesion.clientes.find((c) => c.id === CLIENTE);
+  const misCitas = sesion.citas.filter((c) => c.clienteId === CLIENTE).sort((a, b) => a.inicio.localeCompare(b.inicio));
+
+  /** Ejecuta una acción: bloquea controles, muestra éxito o el rechazo del backend y refresca con GET si falla. */
+  async function ejecutar(accion: string, mensajeExito: string, operacion: () => Promise<Sesion>) {
+    setPendiente(true);
+    setExito('');
+    setFallo('');
+    setConfirmandoReinicio(false);
     try {
-      after = await request(path, body);
-      accept(after);
-      result = action;
-      setStatus(result);
-    } catch (failure) {
-      result = failure instanceof Error ? failure.message : 'No se pudo ejecutar la solicitud.';
-      // Incluso ante error de red la mutación pudo llegar al servidor: consultar, no inferir.
-      if (before) {
-        try { after = await request('/' + encodeURIComponent(before.id)); accept(after); }
-        catch { result += ' No se pudo actualizar: el estado visible es el último conocido, no verificado después de la acción.'; }
-      }
-      setError(result); setStatus('Operación sin éxito confirmado.');
+      setSesion(await operacion());
+      setExito(mensajeExito);
+      return true;
+    } catch (e) {
+      const motivo = e instanceof Error ? e.message : 'Error desconocido.';
+      setFallo(e instanceof AvisoCompleto ? motivo : `No se pudo ${accion}: ${motivo}`);
+      try { setSesion(await request(base)); } catch { /* se conserva la última vista */ }
+      return false;
     } finally {
-      setHistory(current => [{action: operation, before, after, result}, ...current]);
-      setBusy(false);
+      setPendiente(false);
     }
   }
-  function submit(event: FormEvent, action: string, path: string, body: object) {
-    event.preventDefault(); void run(action, path, body);
-  }
-  const root = session ? '/' + encodeURIComponent(session.id) : '';
-  const citaPath = root + '/citas/' + encodeURIComponent(appointment);
-  const serviceOptions = session?.catalogo.map(s => <option key={s.codigo} value={s.codigo}>{s.nombre}</option>);
 
-  return <>
-    <header className="masthead"><div><p className="eyebrow">MINI POC · ORIENTACIÓN A OBJETOS</p><h1>BarberBooking<span>Laboratorio de decisiones</span></h1></div><p className="lab-tag">B / Cambio de servicio<br/>C / Fidelización</p></header>
-    <main>
-      <aside className="notice"><strong>Un defecto por sesión.</strong> Datos ficticios, pagos simulados y memoria local. Los fallos son el objeto de estudio: solo Java decide las reglas.</aside>
-      <section aria-labelledby="setup-title" className="panel">
-        <h2 id="setup-title"><span className="number">01</span> Preparar el experimento</h2>
-        <fieldset disabled={busy} className="setup"><legend>Configuración de la próxima sesión</legend>
-          <Field label="Modo"><select value={mode} onChange={e => setMode(e.target.value as Modo)}>{Object.entries(modos).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
-          <Field label="Escenario"><select value={scenario} disabled={mode !== 'CONTROL'} onChange={e => setControlScenario(e.target.value)}><option value="B">B · Cambio de servicio</option><option value="C">C · Fidelización</option></select></Field>
-          <button onClick={() => void run('Sesión creada.', '', {modo: mode, escenario: scenario})}>Crear sesión</button>
-          <button className="secondary" disabled={!session} onClick={() => void run('Fixture reiniciado.', root + '/reiniciar', {})}>Reiniciar sesión actual</button>
-        </fieldset>
-        <p className="guide">{guides[mode]}</p>
-        <p className="muted">Comparación: elija CONTROL y el mismo escenario, cree otra sesión y repita las acciones. La evidencia anterior se conserva abajo; CONTROL/C empieza vacío.</p>
-      </section>
-      <div className="feedback" aria-busy={busy}><p role="status">{busy ? 'Procesando… Espere antes de otra operación.' : status}</p>{error && <p role="alert" className="error">{error}</p>}</div>
-      {!session && <section className="empty"><h2>Su banco de pruebas está listo</h2><p>Seleccione un modo y cree una sesión. Aún no hay observaciones del backend.</p></section>}
-      {session && <>
-        <div className="session-heading"><h2>Sesión activa · {session.modo} / {session.escenario}</h2><code>{session.id}</code><button className="secondary" disabled={busy} onClick={() => void run('Estado consultado.', root)}>Consultar estado real</button></div>
-        <section className="panel" aria-labelledby="actions-title"><h2 id="actions-title"><span className="number">02</span> Ejecutar operaciones</h2>
-          <p>Los controles no filtran elegibilidad: intente una operación y observe la decisión real del backend.</p>
-          <fieldset disabled={busy}><legend>Cliente de reserva y canje</legend><Field label="Cliente"><select value={client} onChange={e => setClient(e.target.value)}>{session.clientes.map(c => <option key={c.id} value={c.id}>{c.nombre} · {c.id}</option>)}</select></Field></fieldset>
-          <div className="actions-grid">
-            <form onSubmit={e => submit(e, 'Reserva registrada.', root + '/citas', {clienteId: client, barberoId: barber, servicio: service, inicio: start})}><fieldset disabled={busy}><legend>Nueva reserva</legend>
-              <Field label="Barbero"><select value={barber} onChange={e => setBarber(e.target.value)}>{session.barberos.map(b => <option key={b.id} value={b.id}>{b.nombre}</option>)}</select></Field>
-              <Field label="Servicio de reserva"><select value={service} onChange={e => setService(e.target.value)}>{serviceOptions}</select></Field>
-              <Field label="Inicio local"><input type="datetime-local" required value={start} onChange={e => setStart(e.target.value)}/></Field><button>Reservar</button>
-            </fieldset></form>
-            <div><fieldset disabled={busy}><legend>Cita sobre la que actuar</legend><Field label="Cita seleccionada"><select value={appointment} onChange={e => setAppointment(e.target.value)}>{!session.citas.length && <option value="">No hay citas</option>}{session.citas.map(c => <option key={c.id} value={c.id}>{c.id} · {c.clienteId} · {c.estado}</option>)}</select></Field></fieldset>
-              <fieldset disabled={busy || !selected}><legend>Pago y transición</legend>
-                <form onSubmit={e => submit(e, 'Pago registrado.', citaPath + '/pagos', {monto: amount})}><Field label="Monto USD (cadena decimal)"><input required type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)}/></Field><button>Registrar pago</button></form>
-                <div className="button-row">{['confirmar','cancelar','completar'].map(action => <button className="secondary" key={action} onClick={() => void run('Operación ' + action + ' registrada.', citaPath + '/' + action, {})}>{action[0].toUpperCase() + action.slice(1)}</button>)}</div>
-              </fieldset>
-            </div>
-            <form onSubmit={e => submit(e, 'Cambio de servicio registrado.', citaPath + '/cambiar-servicio', {servicio: newService, ...(additional === '' ? {} : {pagoAdicional: additional})})}><fieldset disabled={busy || !selected}><legend>Cambiar servicio</legend>
-              <Field label="Nuevo servicio"><select value={newService} onChange={e => setNewService(e.target.value)}>{serviceOptions}</select></Field>
-              <Field label="Pago adicional USD (opcional)"><input type="text" inputMode="decimal" placeholder="Omitido" value={additional} onChange={e => setAdditional(e.target.value)}/></Field><button>Cambiar servicio</button>
-            </fieldset></form>
+  const rutaCita = (c: Cita, accion: string) => `${base}/citas/${c.id}/${accion}`;
+  const acciones: AccionesCita = {
+    pagarAnticipo: (c) => void ejecutar('pagar el anticipo', 'Anticipo pagado y reserva confirmada', async () => {
+      await request(rutaCita(c, 'pagos'), { monto: c.anticipoRequerido });
+      try { return await request(rutaCita(c, 'confirmar'), {}); }
+      catch (e) { throw new AvisoCompleto(`El pago quedó registrado, pero no se pudo confirmar la reserva: ${e instanceof Error ? e.message : ''}`); }
+    }),
+    cancelar: (c) => void ejecutar('cancelar la reserva', 'Reserva cancelada', () => request(rutaCita(c, 'cancelar'), {})),
+    pagarSaldo: (c) => void ejecutar('pagar el saldo', 'Saldo pagado', () => request(rutaCita(c, 'pagos'), { monto: c.saldoPendiente })),
+    cambiarServicio: (c, servicio, pagoAdicional) => ejecutar('cambiar el servicio', 'Servicio cambiado',
+      () => request(rutaCita(c, 'cambiar-servicio'), pagoAdicional === '' ? { servicio } : { servicio, pagoAdicional })),
+    simularAtencion: (c) => void ejecutar('simular la atención', 'Cita atendida', () => request(rutaCita(c, 'completar'), {})),
+  };
+
+  async function reservar(servicio: string, inicio: string) {
+    const creada = await ejecutar('reservar', 'Reserva creada',
+      () => request(`${base}/citas`, { clienteId: CLIENTE, barberoId: BARBERO, servicio, inicio }));
+    if (creada) setSeccion('citas');
+    return creada;
+  }
+
+  return (
+    <>
+      <header className="cabecera">
+        <p className="marca">Filo · barbería</p>
+        <p className="saludo">{`Hola, ${yo?.nombre ?? ''}`}</p>
+        <p className="pildora" aria-label={`${yo?.puntos ?? 0} puntos`}>★ {yo?.puntos ?? 0} pts</p>
+      </header>
+      <div className="avisos">
+        <p role="status" className={exito && !pendiente ? 'aviso ok' : 'aviso'}>{pendiente ? 'Procesando…' : exito}</p>
+        {fallo && <p role="alert" className="aviso error">{fallo}</p>}
+      </div>
+      <main className="contenido">
+        <div className="seccion" data-activa={seccion === 'reservar'}>
+          <Reservar sesion={sesion} ocupado={pendiente} onReservar={reservar} />
+        </div>
+        <div className="columna">
+          <div className="seccion" data-activa={seccion === 'citas'}>
+            <MisCitas citas={misCitas} catalogo={sesion.catalogo} ocupado={pendiente} acciones={acciones} />
           </div>
-          <button disabled={busy || !client} onClick={() => void run('Canje registrado.', root + '/clientes/' + encodeURIComponent(client) + '/canjes', {})}>Canjear recompensa</button>
-        </section>
-        <StateView session={session}/>
-      </>}
-      <section className="panel" aria-labelledby="evidence-title"><h2 id="evidence-title"><span className="number">04</span> Evidencia de cada operación</h2><p>Snapshots de la API sin reconstrucción local. Tras un rechazo se consulta GET; un fallo de consulta se identifica como no verificado.</p>
-        {!latest ? <p>No hay operaciones registradas.</p> : <>
-          <p><strong>Última solicitud:</strong> {latest.action} — {latest.result}</p>
-          <div className="evidence-grid">{(['before','after'] as const).map((key,index) => <details key={key} open><summary>{index === 0 ? 'ANTES · último snapshot conocido' : latest.after ? 'DESPUÉS · snapshot verificado' : 'DESPUÉS · sin snapshot verificado'}</summary><pre data-testid={index === 0 ? 'antes' : 'despues'}>{latest[key] ? JSON.stringify(latest[key], null, 2) : 'Sin snapshot verificado'}</pre></details>)}</div>
-          {history.slice(1).map((entry,index) => <details key={history.length - index}><summary>Operación anterior {history.length - index - 1} · {entry.action}</summary><p>{entry.result}</p><div className="evidence-grid"><pre>ANTES{ '\n' }{JSON.stringify(entry.before,null,2)}</pre><pre>DESPUÉS{ '\n' }{entry.after ? JSON.stringify(entry.after,null,2) : 'Sin snapshot verificado'}</pre></div></details>)}
-        </>}
-      </section>
-    </main><footer>BarberBooking · Mini POC académica · USD · Fechas locales de Quito · Sin persistencia</footer>
-  </>;
+          <div className="seccion" data-activa={seccion === 'puntos'}>
+            {yo && <MisPuntos cliente={yo} ocupado={pendiente}
+              onCanjear={() => void ejecutar('canjear los puntos', 'Canje realizado', () => request(`${base}/clientes/${CLIENTE}/canjes`, {}))} />}
+          </div>
+        </div>
+      </main>
+      <footer className="pie">
+        {confirmandoReinicio ? (
+          <p>
+            Se borrarán tus citas y puntos de este espacio de prueba.{' '}
+            <button type="button" className="enlace" disabled={pendiente}
+              onClick={() => void ejecutar('restablecer los datos', 'Datos restablecidos', () => request(`${base}/reiniciar`, {}))}>Sí, restablecer</button>{' '}
+            <button type="button" className="enlace" onClick={() => setConfirmandoReinicio(false)}>Mantener datos</button>
+          </p>
+        ) : <button type="button" className="enlace" disabled={pendiente} onClick={() => setConfirmandoReinicio(true)}>Restablecer datos de demostración</button>}
+      </footer>
+      <nav className="tabs" aria-label="Secciones">
+        {SECCIONES.map((s) => (
+          <button key={s.id} type="button" aria-current={seccion === s.id ? 'page' : undefined} onClick={() => setSeccion(s.id)}>{s.nombre}</button>
+        ))}
+      </nav>
+    </>
+  );
 }
