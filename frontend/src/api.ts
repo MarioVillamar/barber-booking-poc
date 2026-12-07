@@ -33,25 +33,42 @@ export async function request(path: string, body?: object): Promise<Sesion> {
   return data as Sesion;
 }
 
-let aperturaEnCurso: Promise<Sesion> | null = null;
+export type Ambiente = 'EXPERIMENTO' | 'CONTROL';
+export const AMBIENTES: Ambiente[] = ['CONTROL', 'EXPERIMENTO'];
+export const CLAVE_AMBIENTE = 'barberbooking.ambiente';
+/** Cada ambiente tiene su sesión guardada y su par {modo, escenario}; Experimento conserva la clave histórica. */
+const CONFIG: Record<Ambiente, { clave: string; modo: string }> = {
+  EXPERIMENTO: { clave: CLAVE_SESION, modo: 'APLICACION' },
+  CONTROL: { clave: 'barberbooking.sesion.control', modo: 'CONTROL' },
+};
 
-/**
- * Reutiliza la sesión guardada; si ya no existe (404) crea una nueva y guarda su id.
- * Las llamadas simultáneas (p. ej. el doble efecto de StrictMode) comparten una sola apertura,
- * para no crear sesiones huérfanas ni guardar un id distinto del que se muestra.
- */
-export function abrirSesion(): Promise<Sesion> {
-  aperturaEnCurso ??= abrirSesionUnaVez().finally(() => { aperturaEnCurso = null; });
-  return aperturaEnCurso;
+export function ambienteGuardado(): Ambiente {
+  return localStorage.getItem(CLAVE_AMBIENTE) === 'CONTROL' ? 'CONTROL' : 'EXPERIMENTO';
+}
+export function guardarAmbiente(ambiente: Ambiente): void {
+  localStorage.setItem(CLAVE_AMBIENTE, ambiente);
 }
 
-async function abrirSesionUnaVez(): Promise<Sesion> {
-  const guardada = localStorage.getItem(CLAVE_SESION);
+const aperturasEnCurso: Partial<Record<Ambiente, Promise<Sesion>>> = {};
+
+/**
+ * Reutiliza la sesión guardada del ambiente; si ya no existe (404) crea una nueva y guarda su id.
+ * Las llamadas simultáneas al mismo ambiente (p. ej. el doble efecto de StrictMode) comparten una sola apertura,
+ * para no crear sesiones huérfanas ni guardar un id distinto del que se muestra.
+ */
+export function abrirSesion(ambiente: Ambiente = 'EXPERIMENTO'): Promise<Sesion> {
+  aperturasEnCurso[ambiente] ??= abrirSesionUnaVez(ambiente).finally(() => { delete aperturasEnCurso[ambiente]; });
+  return aperturasEnCurso[ambiente];
+}
+
+async function abrirSesionUnaVez(ambiente: Ambiente): Promise<Sesion> {
+  const { clave, modo } = CONFIG[ambiente];
+  const guardada = localStorage.getItem(clave);
   if (guardada) {
     try { return await request('/' + guardada); }
     catch (error) { if (!(error instanceof ApiError && error.status === 404)) throw error; }
   }
-  const nueva = await request('', { modo: 'APLICACION', escenario: 'UNICO' });
-  localStorage.setItem(CLAVE_SESION, nueva.id);
+  const nueva = await request('', { modo, escenario: 'UNICO' });
+  localStorage.setItem(clave, nueva.id);
   return nueva;
 }

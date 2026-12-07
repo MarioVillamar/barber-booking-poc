@@ -72,7 +72,7 @@ class AplicacionTest {
         assertNotNull(s.path("diagnostico").path("violaciones"));
     }
     @Test void combinacionesInvalidasRespondenYNoGuardan() throws Exception {
-        String[][] malas={{"APLICACION","B"},{"APLICACION","C"},{"CONTROL","UNICO"},{"HERENCIA","UNICO"}};
+        String[][] malas={{"APLICACION","B"},{"APLICACION","C"},{"HERENCIA","UNICO"},{"ENCAPSULAMIENTO","UNICO"}};
         for(String[] m:malas) {
             var e = create(m[0],m[1],400);
             assertTrue(e.has("codigo") && e.has("mensaje"), e.toString());

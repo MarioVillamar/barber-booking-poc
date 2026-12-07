@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 import { cita, json, rechazo, servidor, sesion } from './test-utils';
@@ -83,8 +84,9 @@ describe('mis citas', () => {
     expect(tarjeta).toHaveTextContent('Total $10.00');
     expect(tarjeta).toHaveTextContent('Anticipo $5.00');
     expect(screen.queryByText(/55\.55/)).not.toBeInTheDocument();
+    // El selector de ambiente muestra «Experimento» de forma intencional; ningún dato de diseño se filtra.
     const texto = document.body.textContent ?? '';
-    for (const prohibido of ['77.77', 'SECRETO', 'RN-0', 'CONTROL', 'ABSTRACCION', 'ENCAPSULAMIENTO', 'HERENCIA', 'POLIMORFISMO', 'APLICACION', 'UNICO', 'iagn', 'xperiment']) expect(texto).not.toContain(prohibido);
+    for (const prohibido of ['77.77', 'SECRETO', 'RN-0', 'CONTROL', 'ABSTRACCION', 'ENCAPSULAMIENTO', 'HERENCIA', 'POLIMORFISMO', 'APLICACION', 'UNICO', 'iagn']) expect(texto).not.toContain(prohibido);
   });
   it('sin citas muestra el estado vacío', async () => {
     servidor(sesion());
@@ -197,5 +199,69 @@ describe('mis puntos y errores', () => {
     liberar();
     await screen.findByText('Canje realizado');
     expect(screen.getByRole('button', { name: 'Canjear 5 puntos' })).toBeEnabled();
+  });
+});
+
+describe('ambiente Control / Experimento', () => {
+  const control = { ...sesion(), id: 'c1', modo: 'CONTROL' };
+  const posts = (fetcher: { mock: { calls: unknown[][] } }) => fetcher.mock.calls
+    .filter(([url, init]) => String(url) === '/api/sesiones' && (init as RequestInit).method === 'POST')
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  const ambiente = (nombre: string) => screen.getByRole('button', { name: nombre });
+
+  it('muestra el selector con Experimento activo por defecto', async () => {
+    servidor(sesion());
+    await abrir();
+    const grupo = screen.getByRole('group', { name: 'Ambiente' });
+    expect(within(grupo).getByRole('button', { name: 'Control' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(grupo).getByRole('button', { name: 'Experimento' })).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('Control crea CONTROL/UNICO una vez, conserva ambos ids y alterna sin mezclar estados', async () => {
+    const { fetcher, llamadas } = servidor(sesion(), { 'POST /api/sesiones': [json(control, 201)] });
+    await abrir();
+    fireEvent.click(ambiente('Control'));
+    await waitFor(() => expect(ambiente('Control')).toHaveAttribute('aria-pressed', 'true'));
+    await screen.findByText('Hola, Valeria Andrade');
+    expect(posts(fetcher)).toEqual([{ modo: 'CONTROL', escenario: 'UNICO' }]);
+    expect(localStorage.getItem('barberbooking.sesion.control')).toBe('c1');
+    expect(localStorage.getItem('barberbooking.sesion')).toBe('s1');
+    expect(localStorage.getItem('barberbooking.ambiente')).toBe('CONTROL');
+    fireEvent.click(ambiente('Experimento'));
+    await waitFor(() => expect(llamadas().filter((l) => l === 'GET /api/sesiones/s1')).toHaveLength(2));
+    fireEvent.click(ambiente('Control'));
+    await waitFor(() => expect(llamadas()).toContain('GET /api/sesiones/c1'));
+    expect(posts(fetcher)).toHaveLength(1);
+  });
+  it('restablecer afecta solo al ambiente activo', async () => {
+    const { llamadas } = servidor(sesion(), { 'POST /api/sesiones': [json(control, 201)] });
+    await abrir();
+    fireEvent.click(ambiente('Control'));
+    await waitFor(() => expect(ambiente('Control')).toHaveAttribute('aria-pressed', 'true'));
+    await screen.findByText('Hola, Valeria Andrade');
+    clic('Restablecer datos de demostración');
+    clic('Sí, restablecer');
+    await screen.findByText('Datos restablecidos');
+    expect(llamadas()).toContain('POST /api/sesiones/c1/reiniciar');
+    expect(llamadas()).not.toContain(`POST ${S}/reiniciar`);
+  });
+  it('reabre el ambiente guardado con su propio id', async () => {
+    localStorage.setItem('barberbooking.ambiente', 'CONTROL');
+    localStorage.setItem('barberbooking.sesion.control', 'c1');
+    const { llamadas } = servidor(control);
+    render(<App />);
+    await screen.findByText('Hola, Valeria Andrade');
+    expect(llamadas()).toEqual(['GET /api/sesiones/c1']);
+    expect(ambiente('Control')).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('StrictMode crea exactamente una sesión por ambiente', async () => {
+    localStorage.clear();
+    const { fetcher } = servidor(sesion(), { 'POST /api/sesiones': [json(sesion(), 201), json(control, 201)] });
+    render(<StrictMode><App /></StrictMode>);
+    await screen.findByText('Hola, Valeria Andrade');
+    expect(posts(fetcher)).toEqual([{ modo: 'APLICACION', escenario: 'UNICO' }]);
+    fireEvent.click(ambiente('Control'));
+    await waitFor(() => expect(posts(fetcher)).toHaveLength(2));
+    await waitFor(() => expect(ambiente('Control')).toHaveAttribute('aria-pressed', 'true'));
+    expect(posts(fetcher)[1]).toEqual({ modo: 'CONTROL', escenario: 'UNICO' });
   });
 });

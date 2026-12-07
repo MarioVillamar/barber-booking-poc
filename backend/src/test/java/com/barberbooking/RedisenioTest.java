@@ -27,7 +27,7 @@ class RedisenioTest extends ContratoTest {
     @Test void abstraccionConcretaSinSeleccionPorHerenciaNiMetodoVacio() {
         assertEquals(Object.class,Fidelizacion.class.getSuperclass());
         assertEquals(0,Fidelizacion.class.getInterfaces().length);
-        assertFalse(java.util.Arrays.stream(Fidelizacion.class.getMethods())
+        assertTrue(java.util.Arrays.stream(Fidelizacion.class.getMethods())
                 .anyMatch(m->m.getName().equals("alCompletar")));
     }
     @Test void premiumExponeAnticipoRealYConfirmaConCincoSoloEnModosDefectuosos() throws Exception {
@@ -75,10 +75,10 @@ class RedisenioTest extends ContratoTest {
             assertFalse(regla(s,"RN-02",c.path("id").asText()));
         }
     }
-    @Test void cincoCanceladasPorHttpAcreditanInclusoEnControl() throws Exception {
+    @Test void cincoCanceladasPorHttpAcreditanSoloFueraDeControl() throws Exception {
         for(String modo:new String[]{"CONTROL","ABSTRACCION","APLICACION"}) {
             String b=base(create(modo,modo.equals("APLICACION")?"UNICO":"C"));
-            int porReserva=modo.equals("APLICACION")?3:1;
+            int porReserva=modo.equals("CONTROL")?0:modo.equals("APLICACION")?3:1;
             for(int i=1;i<=5;i++) {
                 var s=reserve(b,"BASICO","14:00:00");
                 String id=ultima(s).path("id").asText(), p=b+"/citas/"+id;
@@ -88,7 +88,8 @@ class RedisenioTest extends ContratoTest {
                 rechazo(b,p+"/completar","{}",409,"Completar requiere confirmación y pago total");
             }
             String canje=b+"/clientes/cliente-a/canjes";
-            { // No correct loyalty mode remains.
+            if(modo.equals("CONTROL")) { post(canje,"{}",409); continue; }
+            {
                 var s=post(canje,"{}",200);
                 assertEquals(5*porReserva-5,s.at("/clientes/0/puntos").asInt());
                 assertEquals(1,s.at("/clientes/0/recompensas").asInt());

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { abrirSesion, request } from './api';
+import { abrirSesion, ambienteGuardado, guardarAmbiente, request } from './api';
+import type { Ambiente } from './api';
+import { SelectorAmbiente } from './SelectorAmbiente';
 import { MisCitas } from './MisCitas';
 import type { AccionesCita } from './MisCitas';
 import { MisPuntos } from './MisPuntos';
@@ -25,21 +27,33 @@ export function App() {
   const [fallo, setFallo] = useState('');
   const [seccion, setSeccion] = useState<Seccion>('reservar');
   const [confirmandoReinicio, setConfirmandoReinicio] = useState(false);
+  const [ambiente, setAmbiente] = useState<Ambiente>(ambienteGuardado);
 
   useEffect(() => {
     let vigente = true;
     setErrorInicial('');
-    abrirSesion().then(
+    abrirSesion(ambiente).then(
       (s) => { if (vigente) setSesion(s); },
       (e: Error) => { if (vigente) setErrorInicial(e.message); },
     );
     return () => { vigente = false; };
-  }, [intento]);
+  }, [ambiente, intento]);
+
+  function cambiarAmbiente(nuevo: Ambiente) {
+    if (nuevo === ambiente) return;
+    guardarAmbiente(nuevo);
+    setSesion(null);
+    setExito('');
+    setFallo('');
+    setConfirmandoReinicio(false);
+    setAmbiente(nuevo);
+  }
 
   if (!sesion) {
     return (
       <main className="arranque">
         <p className="marca">Filo · barbería</p>
+        <SelectorAmbiente ambiente={ambiente} ocupado={false} onCambiar={cambiarAmbiente} />
         {errorInicial
           ? <><p role="alert">No pudimos abrir tu agenda: {errorInicial}</p><button type="button" className="primario" onClick={() => setIntento(intento + 1)}>Reintentar</button></>
           : <p role="status">Cargando tu agenda…</p>}
@@ -97,6 +111,7 @@ export function App() {
       <header className="cabecera">
         <p className="marca">Filo · barbería</p>
         <p className="saludo">{`Hola, ${yo?.nombre ?? ''}`}</p>
+        <SelectorAmbiente ambiente={ambiente} ocupado={pendiente} onCambiar={cambiarAmbiente} />
         <p className="pildora" aria-label={`${yo?.puntos ?? 0} puntos`}>★ {yo?.puntos ?? 0} pts</p>
       </header>
       <div className="avisos">

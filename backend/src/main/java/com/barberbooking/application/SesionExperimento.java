@@ -21,7 +21,7 @@ public final class SesionExperimento {
     public SesionExperimento(String id, ModoExperimento modo, String escenario) {
         if(modo==null || !Set.of("B","C","UNICO").contains(escenario==null?"":escenario))
             throw new Regla(400,"Modo y escenario requeridos");
-        if((modo==ModoExperimento.APLICACION)!=escenario.equals("UNICO"))
+        if(modo!=ModoExperimento.CONTROL && (modo==ModoExperimento.APLICACION)!=escenario.equals("UNICO"))
             throw new Regla(400,"Modo incompatible con escenario");
         if(modo!=ModoExperimento.CONTROL && modo!=ModoExperimento.APLICACION &&
                 (modo==ModoExperimento.ENCAPSULAMIENTO)!=escenario.equals("B"))
@@ -31,7 +31,7 @@ public final class SesionExperimento {
     }
     public synchronized Snapshot reiniciar() {
         citas.clear(); clientes.clear(); contador=0;
-        if(modo==ModoExperimento.APLICACION) { fixtureUnico(); return snapshot(); }
+        if(escenario.equals("UNICO")) { fixtureUnico(); return snapshot(); }
         for(String letra:List.of("a","b","c")) {
             Fidelizacion f=new Fidelizacion();
             clientes.put("cliente-"+letra,new Cliente("cliente-"+letra,"Cliente "+letra.toUpperCase(),f));
@@ -87,7 +87,7 @@ public final class SesionExperimento {
                 new CitaExpuesta(citaId,clienteId,barberoId,s,inicio,this::anticipo):
                 new Cita(citaId,clienteId,barberoId,s,inicio,this::anticipo);
         citas.put(citaId,c); contador++;
-        cliente.fidelizacion().alReservar(c);
+        if(modo!=ModoExperimento.CONTROL) cliente.fidelizacion().alReservar(c);
         return c;
     }
     public synchronized Snapshot reservar(String cliente, String barbero, String servicio, LocalDateTime inicio) {
@@ -100,7 +100,9 @@ public final class SesionExperimento {
     public synchronized Snapshot confirmar(String cita) { cita(cita).confirmar(); return snapshot(); }
     public synchronized Snapshot cancelar(String cita) { cita(cita).cancelar(); return snapshot(); }
     public synchronized Snapshot completar(String id) {
-        cita(id).completar();
+        Cita c=cita(id);
+        c.completar();
+        if(modo==ModoExperimento.CONTROL) cliente(c.clienteId()).fidelizacion().alCompletar(c);
         return snapshot();
     }
     public synchronized Snapshot cambiar(String id, String codigo, BigDecimal adicional) {
@@ -163,8 +165,9 @@ public final class SesionExperimento {
         for(Cliente cliente:clientes.values()) {
             for(var registro:cliente.fidelizacion().acreditaciones().entrySet()) {
                 Cita c=citas.get(registro.getKey());
-                // Toda acreditación ocurrió al reservar: conservar el diagnóstico histórico.
-                v.add(new Violacion("RN-04",c.id(),"Acreditación por reserva sin prestación elegible"));
+                // Fuera de CONTROL toda acreditación ocurrió al reservar: conservar el diagnóstico histórico.
+                if(modo!=ModoExperimento.CONTROL)
+                    v.add(new Violacion("RN-04",c.id(),"Acreditación por reserva sin prestación elegible"));
                 if(registro.getValue()!=Servicio.referencia(c.servicio().codigo()).calcularPuntos())
                     v.add(new Violacion("RN-05",c.id(),"Puntos acreditados: "+registro.getValue()));
             }
@@ -173,7 +176,7 @@ public final class SesionExperimento {
         int recompensas=clientes.values().stream().mapToInt(c->c.fidelizacion().recompensas()).sum();
         long completadas=citas.values().stream().filter(c->c.estado()==EstadoCita.COMPLETADA).count();
         BigDecimal pagos=citas.values().stream().map(Cita::total).reduce(Dinero.cero(),BigDecimal::add);
-        String esperado=modo==ModoExperimento.APLICACION?
+        String esperado=modo==ModoExperimento.APLICACION || (modo==ModoExperimento.CONTROL && escenario.equals("UNICO"))?
                 "Reglas protegidas: acreditar al completar y pagar, cambio coherente, disponibilidad por duración requerida":
                 escenario.equals("B")?"Cambio protegido: disponibilidad y anticipo; básico $10/30 min si se rechaza":
                 modo==ModoExperimento.POLIMORFISMO?"Premium requiere anticipo $17.50 (50% de $35.00)":

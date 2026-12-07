@@ -34,3 +34,20 @@ describe('abrirSesion', () => {
     expect(localStorage.getItem(CLAVE_SESION)).toBe('sesion-1');
   });
 });
+describe('abrirSesion por ambiente', () => {
+  it('cada ambiente crea su propia sesión con su {modo, escenario} y las aperturas simultáneas se comparten', async () => {
+    localStorage.clear();
+    let contador = 0;
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      contador += 1;
+      return new Response(JSON.stringify({ id: 'sesion-' + contador }), { status: 201 });
+    });
+    const [a, b, c] = await Promise.all([abrirSesion('CONTROL'), abrirSesion('CONTROL'), abrirSesion('EXPERIMENTO')]);
+    const cuerpos = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(cuerpos).toEqual([{ modo: 'CONTROL', escenario: 'UNICO' }, { modo: 'APLICACION', escenario: 'UNICO' }]);
+    expect(a.id).toBe(b.id);
+    expect(c.id).not.toBe(a.id);
+    expect(localStorage.getItem('barberbooking.sesion.control')).toBe(a.id);
+    expect(localStorage.getItem(CLAVE_SESION)).toBe(c.id);
+  });
+});

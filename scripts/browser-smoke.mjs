@@ -1,6 +1,7 @@
 // Real-browser probe of the customer app (Filo · barbería) against the REAL backend through Vite's /api proxy.
 // No mocks, no route interception, no server startup. Usage: node scripts/browser-smoke.mjs [group]
-// Groups: bootstrap | beneficio | premium | protegido | persistencia | responsive (default: all).
+// Groups: bootstrap | beneficio | premium | protegido | persistencia | responsive | ambiente (default: all).
+// Optional: BACKEND_URL routes every /api call of the browser to an isolated backend; EVIDENCE_DIR redirects evidence and screenshots.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -13,12 +14,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('../.tools/browser/node_modules/playwright');
 
 const url = process.env.BROWSER_URL || 'http://127.0.0.1:5173';
-const GROUPS = ['bootstrap', 'beneficio', 'premium', 'protegido', 'persistencia', 'responsive'];
+const GROUPS = ['bootstrap', 'beneficio', 'premium', 'protegido', 'persistencia', 'responsive', 'ambiente'];
+const backendUrl = (process.env.BACKEND_URL || '').replace(/\/$/, '');
 const arg = process.argv[2] || 'all';
 if (arg !== 'all' && !GROUPS.includes(arg)) { console.error(`Unknown group "${arg}". Use: ${GROUPS.join(' | ')} | all`); process.exit(2); }
 const selected = arg === 'all' ? GROUPS : [arg];
-const evidencePath = resolve(root, '.tools/browser-evidence.json');
-const shotsDir = resolve(root, '.tools/app-check');
+const evidenceDir = process.env.EVIDENCE_DIR ? resolve(root, process.env.EVIDENCE_DIR) : null;
+const evidencePath = evidenceDir ? resolve(evidenceDir, 'browser-evidence.json') : resolve(root, '.tools/browser-evidence.json');
+const shotsDir = evidenceDir ?? resolve(root, '.tools/app-check');
+const CLAVE_CONTROL = 'barberbooking.sesion.control';
 const CLAVE_SESION = 'barberbooking.sesion';
 const LAB_TEXT = [/CONTROL/, /APLICACION/, /\bmodo\b/i, /RN-/, /diagn[oó]stico/i, /violaci[oó]n/i, /evidencia/i, /ABSTRACCION|ENCAPSULAMIENTO|HERENCIA|POLIMORFISMO/];
 const normalize = (s) => s.replace(/\s+/g, ' ').trim();
@@ -113,6 +117,9 @@ async function runGroup(name, fn, { expected4xx = [] } = {}) {
   const newApp = async (viewport = { width: 1440, height: 900 }) => {
     const context = await browser.newContext({ viewport });
     context.setDefaultTimeout(6000);
+    if (backendUrl) { // Same-origin app, but every API call goes to the isolated backend instead of the proxy target.
+      await context.route('**/api/**', (route) => { const u = new URL(route.request().url()); return route.continue({ url: backendUrl + u.pathname + u.search }); });
+    }
     contexts.push(context);
     const page = await context.newPage();
     page.on('pageerror', (e) => group.pageErrors.push(String(e)));
@@ -423,6 +430,108 @@ const flows = {
       observe('screenshots', ['smoke-mobile-reservar.png', 'smoke-mobile-mis-citas.png', 'smoke-mobile-mis-puntos.png', 'smoke-desktop.png']);
     });
   },
+
+  async ambiente({ newApp, step, observe }) {
+    const app = await newApp({ width: 1440, height: 900 });
+    const page = app.page;
+    const selector = page.getByRole('group', { name: 'Ambiente' });
+    const option = (name) => selector.getByRole('button', { name, exact: true });
+    const pressed = async () => (await Promise.all(['Control', 'Experimento'].map(async (n) => [n, await option(n).getAttribute('aria-pressed')]))).filter(([, v]) => v === 'true').map(([n]) => n);
+    const stored = (k) => page.evaluate((key) => localStorage.getItem(key), k);
+    const shot = (a, name) => a.page.screenshot({ path: resolve(shotsDir, name), fullPage: false });
+    await step('first open: selector shows Control | Experimento with Experimento active (APLICACION/UNICO session)', async () => {
+      const boot = await app.bootstrap();
+      assert.equal(boot.state.modo, 'APLICACION');
+      await option('Control').waitFor();
+      assert.deepEqual(await pressed(), ['Experimento']);
+      assert.equal(await option('Control').evaluate((el) => el.tagName), 'BUTTON');
+      observe('experimentoSession', await app.sessionId());
+    });
+    await step('Experimento: reserve Básico 09:00 -> 3 points (defective alReservar)', async () => {
+      const { state } = await app.reserve('Básico', '15 ene', '09:00');
+      assert.equal(cliente(state).puntos, 3);
+      await page.getByLabel('3 puntos').waitFor();
+    });
+    await step('switching to Control creates its own CONTROL/UNICO session: 0 points, no 09:00 appointment, neighbours busy', async () => {
+      const { body } = await app.act(() => option('Control').click(), { path: /^\/api\/sesiones$/, status: 201 });
+      assert.equal(body.modo, 'CONTROL'); assert.equal(body.escenario, 'UNICO');
+      await page.getByLabel('0 puntos').waitFor();
+      assert.deepEqual(await pressed(), ['Control']);
+      assert.equal(misCitas(body).length, 0);
+      await app.occupiedSlot('10:30').waitFor();
+      await app.occupiedSlot('11:00').waitFor();
+      assert.equal(await stored(CLAVE_CONTROL), body.id);
+      assert.notEqual(await stored(CLAVE_CONTROL), await stored(CLAVE_SESION));
+      assert.equal(await stored('barberbooking.ambiente'), 'CONTROL');
+      observe('controlSession', body.id);
+    });
+    await step('Control: reserve -> 0 points; cancel -> 0; reserve, pay, confirm, pay balance -> still 0 until attention is simulated', async () => {
+      let { state } = await app.reserve('Básico', '15 ene', '09:00');
+      assert.equal(cliente(state).puntos, 0);
+      assert.equal(await app.points(), 0);
+      ({ state } = await app.act(() => app.button('Cancelar reserva').click(), { path: /\/cancelar$/ }));
+      assert.equal(cliente(state).puntos, 0);
+      assert.equal(await app.points(), 0);
+      ({ state } = await app.reserve('Básico', '15 ene', '09:00'));
+      ({ state } = await app.act(() => app.button('Pagar anticipo $5.00').click(), { path: /\/confirmar$/ }));
+      ({ state } = await app.act(() => app.button('Pagar saldo $5.00').click(), { path: /\/pagos$/ }));
+      assert.equal(cliente(state).puntos, 0);
+      assert.equal(await app.points(), 0);
+    });
+    await step('Control: simulate attention -> +1 point (alCompletar), shown from the API', async () => {
+      const { state } = await app.act(() => page.getByRole('button', { name: /Simular atención/ }).click(), { path: /\/completar$/ });
+      assert.equal(cliente(state).puntos, 1);
+      await page.getByLabel('1 puntos').waitFor();
+      assert.equal(await app.points(), 1);
+    });
+    await step('back to Experimento reuses its session (no new POST): still 3 points and its own appointment; reload keeps the choice', async () => {
+      const created = [];
+      const onResponse = (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/sesiones') created.push(r.url()); };
+      page.on('response', onResponse);
+      const { state } = await app.act(() => option('Experimento').click(), { method: 'GET', path: /^\/api\/sesiones\/[^/]+$/ });
+      assert.equal(state.modo, 'APLICACION');
+      assert.equal(cliente(state).puntos, 3);
+      await page.getByLabel('3 puntos').waitFor();
+      assert.deepEqual(await pressed(), ['Experimento']);
+      assert.equal(await app.cards().count(), 1);
+      await page.reload();
+      await page.getByLabel('3 puntos').waitFor();
+      assert.deepEqual(await pressed(), ['Experimento']);
+      page.off('response', onResponse);
+      assert.deepEqual(created, [], 'switching/reloading must not create sessions');
+    });
+    await step('reset affects only the active environment (Control reset; Experimento keeps 3 points)', async () => {
+      await option('Control').click();
+      await page.getByLabel('1 puntos').waitFor();
+      const { state } = await app.act(async () => { await app.button('Restablecer datos de demostración').click(); await app.button('Sí, restablecer').click(); }, { path: /\/reiniciar$/ });
+      assert.equal(state.modo, 'CONTROL');
+      assert.equal(cliente(state).puntos, 0);
+      await page.getByLabel('0 puntos').waitFor();
+      await option('Experimento').click();
+      await page.getByLabel('3 puntos').waitFor();
+    });
+    await step('selector is keyboard operable (focus + Enter) and has no horizontal overflow at 1440 and 375 px', async () => {
+      await option('Control').focus();
+      await page.keyboard.press('Enter');
+      await page.getByLabel('0 puntos').waitFor();
+      assert.deepEqual(await pressed(), ['Control']);
+      const wide = await app.overflow();
+      assert.ok(wide.scrollWidth <= wide.clientWidth);
+      await shot(app, 'selector-desktop-1440.png');
+      const mobile = await newApp({ width: 375, height: 812 });
+      await mobile.bootstrap();
+      await mobile.page.getByRole('group', { name: 'Ambiente' }).waitFor();
+      const box = await mobile.page.getByRole('group', { name: 'Ambiente' }).boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 375, 'selector fits within 375 px');
+      const o = await mobile.overflow();
+      assert.ok(o.scrollWidth <= o.clientWidth, `overflow ${o.scrollWidth} > ${o.clientWidth}`);
+      await shot(mobile, 'selector-mobile-375.png');
+      observe('screenshots', ['selector-desktop-1440.png', 'selector-mobile-375.png']);
+    });
+    await step('no lab text (CONTROL/APLICACION/RN-/diagnóstico) in the customer UI', async () => {
+      assert.deepEqual(await app.labText(), []);
+    });
+  },
 };
 
 async function prerequisites() {
@@ -432,7 +541,7 @@ async function prerequisites() {
     if (!home.ok) problems.push(`Vite ${url}/ answered HTTP ${home.status}`);
   } catch (e) { problems.push(`Vite not reachable at ${url} (${e.cause?.code || e.message}). Start it: cd frontend && npm run dev`); }
   try {
-    const api = await fetch(url + '/api/sesiones/prerequisite-probe', { signal: AbortSignal.timeout(4000) });
+    const api = await fetch((backendUrl || url) + '/api/sesiones/prerequisite-probe', { signal: AbortSignal.timeout(4000) });
     if (api.status !== 404 || !(api.headers.get('content-type') || '').includes('json')) problems.push(`API through Vite proxy answered HTTP ${api.status} (expected JSON 404 from the backend on 127.0.0.1:8080)`);
   } catch (e) { problems.push(`API not reachable through ${url}/api (${e.cause?.code || e.message}). Start it: cd backend && mvnw.cmd spring-boot:run`); }
   return problems;

@@ -21,6 +21,16 @@ button, input { font: inherit; }
 .saludo { flex: 1; font-size: 1.05rem; }
 /* Texto grande y en negrita (19.2px): 3:1 exigido, 4.4:1 obtenido */
 .pildora { background: var(--laton); color: var(--fieltro); font-size: 1.2rem; font-weight: 700; padding: .2rem .9rem; border-radius: 999px; }
+/* Selector de ambiente: segmentos sólidos; el activo va relleno, el foco por teclado lleva anillo propio */
+.ambiente { display: flex; align-items: center; gap: .4rem; flex: 1 1 100%; order: 3; }
+.ambiente-etiqueta { font-weight: 600; }
+.ambiente button { min-height: 44px; padding: .3rem 1rem; background: transparent; color: inherit; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 999px; cursor: pointer; }
+.ambiente button[aria-pressed="true"] { background: var(--laton); color: var(--fieltro); border-color: var(--laton); font-weight: 700; }
+.ambiente button:disabled { cursor: progress; opacity: .7; }
+.ambiente button:focus-visible { outline: 3px solid var(--porcelana); outline-offset: 2px; }
+.arranque .ambiente button:focus-visible { outline-color: var(--fieltro); }
+.cabecera .saludo { order: 1; white-space: nowrap; }
+.cabecera .pildora { order: 2; white-space: nowrap; }
 .cabecera :focus-visible, .pie :focus-visible { box-shadow: none; }
 
 /* Avisos */
@@ -130,6 +140,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .columna { display: block; }
   .cabecera { padding: 1.25rem max(1.5rem, calc((100vw - 1180px) / 2)); flex-wrap: nowrap; }
   .marca { flex: none; }
+  .cabecera .ambiente { flex: 0 0 auto; order: 2; }
+  .cabecera .pildora { order: 3; }
   .avisos { padding: 0 max(1.5rem, calc((100vw - 1180px) / 2)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
