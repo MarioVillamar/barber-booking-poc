@@ -13,9 +13,8 @@ Leer `docs/PRD.md` antes de implementar. Es la fuente de verdad de reglas, supue
 - Una aplicación local, monolítica, sin autenticación, despliegue productivo, microservicios ni arquitectura distribuida. Vite proxy hacia backend local; no abrir el backend a redes públicas.
 
 ## Diseño experimental obligatorio
-Implementar los cuatro experimentos definidos en el PRD como variantes aisladas: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Solo un defecto activo por sesión. No mezclar fallos ni introducir errores adicionales para forzar resultados. El modo CONTROL protege las reglas y sirve de comparación, no constituye otro producto. Excepción decidida por el usuario (2026-12-06): la sesión `APLICACION` que usa la app del cliente compone los objetos de los cuatro experimentos EXP-01 a EXP-04 sin introducir lógica defectuosa nueva; las variantes aisladas y CONTROL se mantienen para pruebas y comparación (ver PRD §8).
-
-- Abstracción: entidad concreta que acredita por reserva pendiente y no por prestación completada y pagada; sin herencia ni hooks vacíos para activarla. Conservar alternativa comentada y CONTROL ejecutable, sin acceso público que eluda su elegibilidad.
+Implementar los cuatro experimentos definidos en el PRD: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Decisión posterior del usuario: EXP-01 es global; todos los modos usan la única Fidelizacion defectuosa, por lo que ya no se garantiza un solo defecto por sesión. CONTROL conserva las demás protecciones, pero no es referencia ejecutable correcta de fidelización. APLICACION compone los cuatro defectos. No añadir otros fallos para forzar resultados; conservar separación de sesiones y controles de entrada (PRD §6/8).
+- Abstracción: una sola clase `Fidelizacion` en rojo, activa mediante `alReservar(Cita)` en todos los modos. La alternativa correcta `alCompletar(Cita)` debe quedar únicamente comentada en el mismo archivo y mostrarse como ilustrativa en la guía; no ejecutar una alternativa de fidelización en CONTROL ni crear clases/interfaces auxiliares para seleccionarla.
 - Encapsulamiento: permitir sustituir el servicio de una cita confirmada sin actualizar sus condiciones asociadas.
 - Herencia: variante básica extiende premium y hereda su cálculo de puntos; conservar precio y duración básicos.
 - Polimorfismo (rediseño aprobado): anticipo sobrecargado `calcular(Servicio)` = 5.00 / `calcular(ServicioPremium)` = 17.50; el parámetro declarado Servicio selecciona 5.00 incluso con Premium. CONTROL delega en `servicio.anticipo()`. RN-02: Premium directo de 35.00 confirma indebidamente con 5.00; completar aún exige 35.00. No confundir sobrecarga estática con despacho dinámico ni con EXP-03.
@@ -55,7 +54,7 @@ La estructura es orientativa: evitar interfaces, repositorios genéricos o capas
 
 ## Convenciones y flujo de trabajo
 1. Revisar PRD y preparar un plan breve con clases, responsabilidades y trazabilidad EXP/RN.
-2. Implementar dominio de referencia y pruebas de control; introducir después cada variante defectuosa y su prueba de caracterización.
+2. Caracterizar el contrato vigente: EXP-01 compartido por todos los modos y controles ejecutables de las demás reglas; no activar el método correcto comentado para hacer pasar una prueba.
 3. Exponer casos de uso mediante HTTP y conectar React. La UI muestra estados reales, no calcula reglas de negocio.
 4. Ejecutar pruebas, compilación y flujo manual de los cuatro experimentos; documentar resultados observados y limitaciones en README.
 
@@ -64,6 +63,6 @@ Usar `BigDecimal` con escala 2 para USD, `LocalDateTime` para intervalos locales
 ## Comandos y definición de terminado
 - Backend: `cd backend && ./mvnw test` y `./mvnw spring-boot:run` (Windows: `mvnw.cmd`).
 - Frontend: `cd frontend && npm ci && npm run build`; desarrollo: `npm run dev`.
-- Los cuatro experimentos reproducen los resultados del PRD y sus controles; las pruebas de caracterización pasan al confirmar el fallo previsto, no se deja la suite roja intencionalmente.
+- Los cuatro experimentos reproducen los resultados vigentes del PRD; CONTROL compara otras protecciones, no RN-04; las pruebas de caracterización pasan al confirmar el fallo previsto, no se deja la suite roja intencionalmente.
 - React es la app del cliente (PRD §8): reservar, pagar, cambiar servicio, cancelar, atención simulada y canje sobre la sesión `APLICACION`, con restablecimiento de datos. La comparación esperado/observado y CONTROL viven en las pruebas automáticas y la guía. El README contiene instrucciones de ejecución, versiones y evidencia real. No afirmar que una prueba pasó sin ejecutarla.
 - No ampliar alcance ni modificar reglas para hacer pasar pruebas. Si surge una decisión no cubierta, documentar el supuesto; pedir confirmación si cambia el resultado de negocio.

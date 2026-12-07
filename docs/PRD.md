@@ -4,7 +4,7 @@
 ## 1. Propósito y alcance
 Demostrar que un sistema orientado a objetos puede compilar y ejecutar operaciones normales, pero permitir beneficios indebidos cuando el modelo o diseño no protege las reglas del negocio. La guía de semana 2 exige variantes de entidades, estado mutable, cálculos, tres o más reglas y un fallo observable por cada pilar: abstracción, encapsulamiento, herencia y polimorfismo.
 
-Incluye exclusivamente B (cambio de servicio) y C (fidelización), con cuatro experimentos aislados y un control protegido. React es un banco de pruebas visual para operaciones reales del backend Java, no una aplicación comercial. Excluye reagendamiento, penalizaciones, reembolsos, pagos reales, autenticación, persistencia y administración de barberías. Se conserva cancelación simple de reservas pendientes.
+Incluye exclusivamente B (cambio de servicio) y C (fidelización), con cuatro experimentos y controles de alcance limitado: todos comparten EXP-01. React es un banco de pruebas visual para operaciones reales del backend Java, no una aplicación comercial. Excluye reagendamiento, penalizaciones, reembolsos, pagos reales, autenticación, persistencia y administración de barberías. Se conserva cancelación simple de reservas pendientes.
 
 ## 2. Dominio y supuestos explícitos
 Una barbería dispone de barberos, clientes y un catálogo fijo. Una cita reserva tiempo de un barbero para un cliente y un servicio. Los precios no cambian durante el experimento.
@@ -67,15 +67,15 @@ RN-01 a RN-06 proceden de la propuesta HTML, con precisiones; RN-07/08 cierran s
 | RF-09 | Mostrar comparación de resultado esperado y estado observado, incluyendo reglas violadas. |
 
 ## 6. Diseño defectuoso y experimentos
-Cada variante mantiene las demás reglas protegidas. CONTROL ejecuta las mismas acciones sobre datos equivalentes sin defecto. Los resultados siguientes definen el contrato experimental; la evidencia ejecutada se registra en README.
+Decisión posterior aprobada: EXP-01 está activo en todos los modos, incluido CONTROL; por tanto, ya no hay aislamiento de un solo defecto por sesión. CONTROL sigue comparando precio/duración, anticipo, disponibilidad, pagos y transiciones; no protege RN-04. Los resultados siguientes definen el contrato experimental; la evidencia ejecutada se registra en README.
 
 ### EXP-01 — Abstracción (escenario C)
-Defecto: el modelo de fidelización usa el hecho `reserva creada` como sustituto de `servicio completado y pagado`; acredita al reservar y no revierte al cancelar. No acreditar nuevamente al completar la misma cita en esta variante.
+Defecto: el modelo de fidelización usa el hecho `reserva creada` como sustituto de `servicio completado y pagado`; acredita al reservar y no revierte al cancelar. No acreditar nuevamente al completar en ningún modo.
 
-Fidelización final: `Fidelizacion` y `FidelizacionPorReserva` son entidades concretas independientes que implementan `CuentaFidelizacion` (consultas y canje únicamente). Cada una posee su mapa privado y contadores; Cliente contiene una `CuentaFidelizacion`. La defectuosa acredita en `alReservar(Cita)`; CONTROL solo ofrece `alCompletar(Cita)`, que valida completada/pagada antes de acreditar una vez. No hay herencia entre ellas, hooks vacíos ni método público de registro sin validación. La alternativa correcta está comentada y CONTROL la ejecuta.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
 Fixture: cliente sin puntos; cinco reservas básicas pendientes, sin pagos, en intervalos disponibles. Cancelar cada una y solicitar canje.
-- Esperado: 0 puntos, canje rechazado.
-- Defectuoso: 5 puntos antes del canje, 1 recompensa, saldo final 0, ningún servicio completado ni pagado.
+- Referencia ideal solo comentada, no ejecutada: 0 puntos, canje rechazado.
+- Activo en ABSTRACCION y CONTROL: 5 puntos antes del canje, 1 recompensa, saldo final 0, ningún servicio completado ni pagado.
 - Regla: RN-04. Impacto: recompensa de valor comercial $10 sin consumo elegible.
 
 ### EXP-02 — Encapsulamiento (escenario B)
@@ -88,9 +88,9 @@ Acciones: cambiar A a premium; consultar estado; pagar los $5 restantes registra
 - Control adicional: con horario libre, cambiar básico a premium aportando $12.50 de pago adicional sobre los $5 iniciales. El control valida y aplica el pago y cambio atómicamente: precio $35, duración 90 min, total pagado $17.50. Si falla disponibilidad, no registra el pago ni cambia la cita.
 
 ### EXP-03 — Herencia (escenario C)
-Defecto: `ServicioBasicoDefectuoso extends ServicioPremium`; sobrescribe precio y duración con valores básicos, pero hereda `calcularPuntos()` = 3. Fidelización sí delega en el método del objeto y acredita solo al completar y pagar.
-Fixture: dos citas básicas válidas, completadas y pagadas ($20 total). Solicitar canje.
-- Esperado: 2 puntos, canje rechazado.
+Defecto: `ServicioBasicoDefectuoso extends ServicioPremium`; sobrescribe precio y duración con valores básicos, pero hereda `calcularPuntos()` = 3. Fidelización sí delega en el método del objeto, pero ya acredita al reservar en todos los modos.
+Fixture HERENCIA: dos básicos confirmados y pagados ($20 total), con 6 puntos ya acreditados al reservar, antes de completar. CONTROL prepara dos básicos equivalentes y ya tiene 2 puntos; solicitar canje compara cantidades, no el evento de elegibilidad.
+- CONTROL, cantidad de referencia: 2 puntos desde la reserva, canje rechazado; RN-04 también está infringida.
 - Defectuoso: 6 puntos, canje exitoso, saldo final 1.
 - Regla: RN-05. Impacto: recompensa anticipada por una jerarquía semánticamente incorrecta.
 
@@ -99,7 +99,7 @@ Defecto: `AnticipoSobrecargado` sobrecarga `calcular(Servicio servicio)` → 5.0
 Fixture: C vacío. Reservar Premium directamente el 15/01/2026 11:30–13:00, sin solapamientos; precio 35.00, duración 90 min. Pagar 5.00 y confirmar.
 - Esperado CONTROL: 409 «Anticipo insuficiente», sin mutación; otros 12.50 permiten confirmar con 17.50.
 - Defectuoso POLIMORFISMO/APLICACION: CONFIRMADA con 5.00, umbral efectivo expuesto 5.00, RN-02 contra referencia 17.50. Observar antes de pagar todo: el total 35.00 elimina RN-02 y sigue siendo obligatorio para completar. 4.99 se rechaza.
-- Regla: RN-02. Impacto: confirmación con 12.50 menos de anticipo; no reducción del precio ni pérdida de 25.00. Los puntos del modo aislado siguen protegidos y la jerarquía es correcta.
+- Regla: RN-02. Impacto: confirmación con 12.50 menos de anticipo; no reducción del precio ni pérdida de 25.00. La jerarquía del modo POLIMORFISMO es correcta, pero la acreditación al reservar comparte EXP-01.
 
 ## 7. Contrato HTTP orientativo
 JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas decimales, fechas ISO locales. El backend es autoridad de estado. No exponer setters arbitrarios mediante HTTP.
@@ -114,7 +114,7 @@ JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas dec
 | POST /api/sesiones/{id}/citas/{citaId}/confirmar | Confirmar. |
 | POST /api/sesiones/{id}/citas/{citaId}/cambiar-servicio | `{servicio, pagoAdicional?}`; control valida y aplica atómicamente; defecto usa setter, sin pago adicional en prueba. |
 | POST /api/sesiones/{id}/citas/{citaId}/cancelar | Cancelar. |
-| POST /api/sesiones/{id}/citas/{citaId}/completar | Completar y acreditar según modo. |
+| POST /api/sesiones/{id}/citas/{citaId}/completar | Completar sin volver a acreditar puntos. |
 | POST /api/sesiones/{id}/clientes/{clienteId}/canjes | Canjear recompensa. |
 
 Éxito 200/201 con estado actualizado; 400 entrada inválida, 404 recurso inexistente, 409 regla de negocio impide operación. Error estructurado `{codigo, mensaje}`. Diagnóstico observa reglas sin reparar el estado defectuoso. CONTROL puede usarse con ambos fixtures; cada modo defectuoso solo con su escenario asociado.
@@ -126,14 +126,14 @@ JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas dec
 - Rediseño aprobado por el usuario: EXP-04 deja de duplicar el caso de puntos de herencia y usa la sobrecarga de anticipo. Se compone también en APLICACION: Premium directo en horario libre confirma con 5.00, sin alterar precio 35.00/duración 90 ni la exigencia de pago total para completar. El diagnóstico mantiene la referencia del 50%.
 - Pantallas: reservar (servicio, día, horario), mis citas (pagar anticipo y confirmar, cancelar, pagar saldo, cambiar servicio, atención simulada de la barbería) y mis puntos (saldo, recompensas, canje). Restablecer datos de demostración de forma discreta.
 - React no calcula puntos, precios ni elegibilidad. Muestra horarios ocupados según el estado de la API y presenta los rechazos del backend.
-- Los modos aislados y CONTROL siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición.
+- Los modos específicos y CONTROL siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición.
 
 ## 9. Calidad y aceptación
 - Java 21, Maven, JUnit 5; Spring Boot solo para transporte HTTP; React/TS/Vite; memoria. Sin dependencias externas en ejecución ni credenciales. Arranque local documentado.
-- Pruebas deterministas con fixtures independientes. Probar los cuatro resultados defectuosos y sus controles, incluidos saldos antes/después del canje, estado tras rechazo y ausencia de mutación parcial.
-- Controles positivos: premium completado y pagado acredita 3; cinco básicos válidos acreditan 5 y permiten un único canje; doble acreditación no aumenta saldo; intervalos contiguos válidos; reserva superpuesta rechazada; pago negativo o excesivo rechazado; cancelación libera horario; sesión nueva no comparte estado.
+- Pruebas deterministas con fixtures independientes. Probar los cuatro resultados defectuosos y los controles disponibles (RN-04 no tiene alternativa ejecutable), incluidos saldos antes/después del canje, estado tras rechazo y ausencia de mutación parcial.
+- Caracterización vigente: Premium acredita 3 al reservar y completar no duplica; cinco básicos reservados acreditan 5 y permiten un único canje; doble acreditación no aumenta saldo; intervalos contiguos válidos; reserva superpuesta rechazada; pago negativo o excesivo rechazado; cancelación libera horario; sesión nueva no comparte estado.
 - Pruebas HTTP mínimas: creación/reinicio, flujo B y C, errores 400/409, aislamiento. Build frontend exitoso y recorrido manual de cada experimento. Registrar resultados reales, no inventar evidencia.
-- Entregables: código backend/frontend, suite JUnit, README con comandos y tabla esperado/observado por EXP, documentación de dominio. La versión defectuosa es el objeto de estudio; CONTROL es referencia comparativa.
+- Entregables: código backend/frontend, suite JUnit, README con comandos y tabla esperado/observado por EXP, documentación de dominio. La versión defectuosa es el objeto de estudio; CONTROL es referencia comparativa de las demás protecciones, no de fidelización.
 
 ## 10. Fuentes y decisiones
 Guía `Mini POC Semana 2.pdf`, p. 1; propuesta `BarberBooking-MiniPOC.html`; conversación de alcance B/C y solicitud posterior de React. Los precios y reglas son ficticios. Se añaden API, Spring Boot, control de sesiones, reglas de pago/transiciones y canje explícito para hacer reproducible la POC. No representan requisitos de una barbería real. Cualquier cambio de política debe actualizar este PRD y las pruebas asociadas.

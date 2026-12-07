@@ -9,7 +9,7 @@ La POC compara decisiones de objetos Java, no respuestas prefabricadas. El domin
 | Servicio → ServicioBasico / ServicioPremium | Precio, duración, anticipo y despacho de calcularPuntos | RN-01,02,05 |
 | Intervalo / Agenda | Intervalos semiabiertos, disponibilidad excluyendo cita propia | RN-03 |
 | Cita / Pago / EstadoCita | Condiciones acordadas, pagos positivos, transiciones, cambio protegido | RN-01,02,07,08 |
-| Cliente / CuentaFidelizacion (Fidelizacion o FidelizacionPorReserva) | Titularidad, historial de acreditaciones únicas y canjes | RN-04,05,06 |
+| Cliente / Fidelizacion | Titularidad, historial de acreditaciones únicas y canjes | RN-04,05,06 |
 | Barbero | Identidad de agenda | RN-03 |
 | SesionExperimento | Fixtures, coordinación atómica de agenda/cita, reinicio | RF-01–08 |
 | Diagnóstico | Comparar estado observado contra referencia sin repararlo | RF-09 |
@@ -17,31 +17,33 @@ La POC compara decisiones de objetos Java, no respuestas prefabricadas. El domin
 Una cita conserva precio e intervalo reservados separados del servicio actual. Pagos se registran solo después de validar la operación completa. El cambio protegido comprueba disponibilidad, pago total propuesto y anticipo del nuevo precio antes de modificar nada. Las operaciones por sesión se serializan; HTTP utiliza snapshots DTO, no entidades mutables.
 
 
-Fidelización final: `Fidelizacion` y `FidelizacionPorReserva` son entidades concretas independientes que implementan `CuentaFidelizacion` (consultas y canje únicamente). Cada una posee su mapa privado y contadores; Cliente contiene una `CuentaFidelizacion`. La defectuosa acredita en `alReservar(Cita)`; CONTROL solo ofrece `alCompletar(Cita)`, que valida completada/pagada antes de acreditar una vez. No hay herencia entre ellas, hooks vacíos ni método público de registro sin validación. La alternativa correcta está comentada y CONTROL la ejecuta.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
 
-## Aislamiento de las variantes
+## Alcance de los modos: EXP-01 compartido
 
-| EXP | Defecto real | Referencia protegida | Consecuencia esperada |
+| EXP | Defecto real | Referencia / control disponible | Consecuencia esperada |
 |---|---|---|---|
-| 01 | Fidelización toma reserva por prestación | Acreditar solo completada/pagada, IDs únicos | Cinco cancelaciones sin pagos permiten recompensa de $10; RN-04 |
+| 01 | Fidelización toma reserva por prestación | alCompletar comentado: solo completada/pagada; no ejecutable | Cinco cancelaciones sin pagos permiten recompensa de $10, también en CONTROL; RN-04 |
 | 02 | Subtipo de Cita expone setter solo de servicio | Cambio atómico de servicio/condiciones/pago | Premium a $10/30 min, $5 anticipo, invade dos citas; RN-01/02/03 |
-| 03 | ServicioBasicoDefectuoso extends ServicioPremium; sobrescribe precio/duración, no puntos | Básico y premium hermanos | Dos básicos generan 6 puntos y canje deja 1; RN-05 |
+| 03 | ServicioBasicoDefectuoso extends ServicioPremium; sobrescribe precio/duración, no puntos | Básico y premium hermanos | Dos reservas básicas generan 6, no 2; canje deja 1. Cantidades comparables en CONTROL, ambos con EXP-01; RN-05 |
 | 04 | AnticipoSobrecargado: calcular(Servicio) = 5.00 / calcular(ServicioPremium) = 17.50; llamada declarada Servicio | servicio.anticipo() delega en precio() del objeto | Premium directo 35/90 confirma con 5, no 17.50; RN-02 |
 
 ### Composición de la sesión APLICACION
 
-La app del cliente usa un modo adicional, `APLICACION` con escenario `UNICO`, que **compone objetos reales de las cuatro variantes** sin añadir lógica defectuosa nueva:
+La app del cliente usa un modo adicional, `APLICACION` con escenario `UNICO`, que **compone objetos reales de las cuatro variantes** sin añadir lógica defectuosa nueva; ya no hay aislamiento de un solo defecto por modo:
 
 | EXP | En APLICACION | Objeto reutilizado |
 |---|---|---|
-| 01 | Compuesto | `FidelizacionPorReserva` (acredita al reservar) |
+| 01 | Compuesto | `Fidelizacion` (única clase, acredita al reservar en todos los modos) |
 | 02 | Compuesto | `CitaExpuesta` (setter solo de servicio) |
 | 03 | Compuesto | `ServicioBasicoDefectuoso extends ServicioPremium` |
 | 04 | Compuesto | `AnticipoSobrecargado`; Cita recibe función de anticipo |
 
-El rediseño aprobado sustituye el caso de puntos de EXP-04 por anticipo sobrecargado. El compilador selecciona por el tipo declarado Servicio; no es despacho por el tipo real Premium. CONTROL delega en servicio.anticipo(). En POLIMORFISMO/APLICACION un Premium libre 15/01/2026 11:30–13:00 confirma con 5.00; mantiene precio 35.00/duración 90 y exige pago total para completar. Observar RN-02 inmediatamente tras confirmar, antes de que pagar todo elimine la infracción. Fixture UNICO: `cliente-a` (Lucía Andrade, sin citas ni puntos), `cliente-b` (Mateo Quiroga, básico 10:30) y `cliente-c` (Valentina Rojas, básico 11:00), ambos pagados 5.00 y confirmados, con 3 puntos cada uno. Los modos aislados y CONTROL se conservan para comparación.
+El rediseño aprobado sustituye el caso de puntos de EXP-04 por anticipo sobrecargado. El compilador selecciona por el tipo declarado Servicio; no es despacho por el tipo real Premium. CONTROL delega en servicio.anticipo(). En POLIMORFISMO/APLICACION un Premium libre 15/01/2026 11:30–13:00 confirma con 5.00; mantiene precio 35.00/duración 90 y exige pago total para completar. Observar RN-02 inmediatamente tras confirmar, antes de que pagar todo elimine la infracción. Fixture UNICO: `cliente-a` (Lucía Andrade, sin citas ni puntos), `cliente-b` (Mateo Quiroga, básico 10:30) y `cliente-c` (Valentina Rojas, básico 11:00), ambos pagados 5.00 y confirmados, con 3 puntos cada uno. Los modos específicos y CONTROL se conservan para comparar las demás protecciones.
 
-El umbral efectivo anticipoRequerido se obtiene de la misma función que aplica Cita.confirmar(); el diagnóstico compara con el 50% correcto (17.50 en Premium). La sobrecarga no está mal por sí misma: falla usarla esperando selección dinámica por tipo real. La referencia del catálogo permanece 1/3. El historial de acreditaciones permite diagnosticar infracciones aun después de consumir puntos. La finalización defectuosa de EXP-02 usa el precio registrado: no añadir validación externa que corrija el experimento.
+El umbral efectivo anticipoRequerido se obtiene de la misma función que aplica Cita.confirmar(); el diagnóstico compara con el 50% correcto (17.50 en Premium). La sobrecarga no está mal por sí misma: falla usarla esperando selección dinámica por tipo real. La referencia del catálogo permanece 1/3. El historial conserva RN-04 aun después de completar, cancelar o consumir puntos, porque se acreditó antes de la prestación. Al cambiar Básico a Premium no se recalculan los puntos originales: en CONTROL/ENCAPSULAMIENTO quedan 1 y RN-05 compara ese registro contra el servicio actual. La finalización defectuosa de EXP-02 usa el precio registrado: no añadir validación externa que corrija el experimento.
+
+Cita y CitaExpuesta tienen un constructor público de seis parámetros cada una. La función de anticipo se inyecta explícitamente; la sesión usa this::anticipo para que confirmación y snapshot consulten el mismo umbral.
 
 ## Fuentes y decisiones
 

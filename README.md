@@ -4,7 +4,7 @@
 
 **Estado:** backend Java y app React conectados por proxy local. Evidencia observada y pendiente en [Evidencia](#evidencia); nada se declara aprobado sin ejecutarse. La revisión nativa del frontend original no se realizó por decisión del usuario.
 
-**Ir a:** [Inicio rápido](#inicio-rápido) · [Probar la app como cliente](#probar-la-app-como-cliente) · [CONTROL y modos aislados](#control-y-modos-aislados) · [Evidencia](#evidencia) · [Decisiones y límites](#decisiones-y-límites)
+**Ir a:** [Inicio rápido](#inicio-rápido) · [Probar la app como cliente](#probar-la-app-como-cliente) · [CONTROL y modos específicos](#control-y-modos-específicos) · [Evidencia](#evidencia) · [Decisiones y límites](#decisiones-y-límites)
 
 ## Inicio rápido
 
@@ -84,20 +84,20 @@ Restablece datos. Reserva **Premium directamente el 15 ene 2026 a las 11:30** (l
 
 `AnticipoSobrecargado.calcular(Servicio)` se selecciona al compilar por el parámetro declarado Servicio, aunque el objeto sea Premium; la firma `calcular(ServicioPremium)` no se selecciona. CONTROL delega en `servicio.anticipo()`, rechaza $5 sin cambios y confirma al aportar otros $12.50. La sobrecarga en sí no es incorrecta: se usa esperando despacho dinámico. Observa RN-02 inmediatamente tras confirmar (API/pruebas, no visible en React); pagar todo elimina esa infracción. Completar sigue exigiendo $35.
 
-## CONTROL y modos aislados
+## CONTROL y modos específicos
 
-Ya no viven en la interfaz. Siguen disponibles para comparar esperado/observado:
+No viven en la interfaz. Todos comparten la fidelización defectuosa: CONTROL también acredita al reservar. Solo las demás protecciones tienen comparación ejecutable; RN-04 usa una alternativa comentada ilustrativa.
 
 | Dónde | Qué cubre |
 |---|---|
 | API (`POST /api/sesiones {"modo":"…","escenario":"…"}`, ver [docs/API.md](docs/API.md)) | `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, `CONTROL` y `APLICACION` |
-| JUnit/MockMvc en `backend/src/test` | Caracterización de cada defecto frente a CONTROL, rechazos atómicos y contratos HTTP |
-| `scripts/http-smoke.mjs` | Sonda HTTP independiente de los modos aislados y CONTROL |
+| JUnit/MockMvc en `backend/src/test` | Caracterización del defecto global de fidelización y de las demás diferencias frente a CONTROL, rechazos atómicos y contratos HTTP |
+| `scripts/http-smoke.mjs` | Sonda HTTP independiente de los modos específicos y CONTROL |
 | [docs/Guia-POC-5min.html](docs/Guia-POC-5min.html) | Guía de exposición de 5 minutos con código, diagramas y recorridos |
 
 Una recompensa es un registro valorado en $10, no una nueva cita ni una pérdida contable. Las pruebas de caracterización pasan al confirmar el defecto previsto; no se deja la suite roja.
 
-### Sonda HTTP de los modos aislados
+### Sonda HTTP de los modos específicos
 
 Con el backend iniciado, desde la raíz:
 
@@ -123,9 +123,27 @@ En Bash: `export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"`. URL alternati
 
 ## Evidencia
 
-### Rediseño ejecutado T1 (S1–S2)
+### Modelo vigente: una sola Fidelizacion (T1/S1–S2)
 
-Según `.tools/overload-check/registrar-fix-handoff.md` (contrato final) y `.tools/overload-check/handoff.md` (frontend inicial), no reejecutado por el trabajo documental T2:
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
+
+Evidencia ejecutada por el implementador, no reejecutada por T2; comandos y recuperaciones en `.tools/overload-check/single-recoveries.md`:
+
+| Validación | Resultado observado |
+|---|---|
+| Suite backend offline | 49 ejecuciones, incluidas repeticiones de contratos heredados; no son 49 casos únicos. 0 fallos/errores/omisiones (single-full.log) |
+| Diferencial | 194 eventos: expectativas temporales ajustadas explícitamente solo en el oráculo de la versión anterior; salida actual intacta. APLICACION/ABSTRACCION iguales sin ajustes; canje cubierto por HTTP, no por este diferencial (single-differential.log) |
+| HTTP real local | 12 flujos, exit 0; un lanzador JUnit (single-http-launch.log, http-smoke.log) |
+
+**Verificación independiente S1/S2: PASS** sobre este candidato: foco 33 y suite completa 49 ejecuciones, todas sin fallos/errores/omisiones; sonda pública de 127 comprobaciones en los seis modos, firmas sin alCompletar activo y un constructor por tipo de cita; 32 archivos fuente sin cambios y tipos retirados ausentes. Evidencia: `.tools/overload-check/independent-single-{focused,full}.log`, `independent-single-public-probe.json` e `independent-single-integrity.json`. El diferencial de 194 eventos fue inspeccionado, no reejecutado por ese verificador. El intento independiente no disponible solo correspondía a un candidato anterior, ya sustituido.
+
+No hubo nuevo recorrido React. APLICACION permanece idéntica en el diferencial; no equivale a reejecutar el navegador. La alternativa correcta de fidelización solo se comprobó como comentario, no como comportamiento ejecutado.
+
+Validación documental actual: `.tools/node-v22.16.0-win-x64/node.exe .tools/drawio-mcp/verify-single.mjs` → **82/82 comprobaciones, exit 0**. Diez extractos exactos (incluido el comentario correcto en el mismo archivo), UML de 16 tipos/29 atributos/79 firmas, XML de MCP auténtico, cinco SVG offline, 300 s y comparaciones apiladas sin desbordamiento a 375/1440. Agenda, herencia y despacho conservados byte a byte. Capturas inspeccionadas: introducción, EXP-01, EXP-04 y UML completo. Evidencia local: `.tools/drawio-mcp/single-validation.json`.
+
+### Histórico: rediseño anterior de cuentas independientes (sustituido)
+
+Evidencia histórica según `.tools/overload-check/registrar-fix-handoff.md` (contrato anterior, ya sustituido) y `.tools/overload-check/handoff.md` (frontend inicial), no reejecutado por el trabajo documental T2:
 
 | Validación | Resultado ejecutado |
 |---|---|
@@ -135,14 +153,14 @@ Según `.tools/overload-check/registrar-fix-handoff.md` (contrato final) y `.too
 | Diferencial antes/después de corregir las cuentas, todos los modos | 203 eventos públicos idénticos antes/después de corregir propiedad de cuentas, exit 0 (`registrar-differential-final.log`) |
 | Frontend pruebas/build | 25 pruebas, 2 archivos, exit 0; tsc/Vite OK (`frontend-test-retry.log`, `frontend-build.log`); primer intento de pruebas agotó 25 s |
 
-T2 documental: `.tools/node-v22.16.0-win-x64/node.exe .tools/drawio-mcp/verify-t2.mjs` → **79/79 comprobaciones, exit 0**: 10 extractos Java exactos; UML de 18 tipos, 32 atributos y 92 firmas; tres XML idénticos a respuestas MCP reales; cinco SVG accesibles offline, 300 s y comparaciones apiladas sin desbordamiento a 375/1440. Capturas de introducción, UML completo, EXP-01 y EXP-04 inspeccionadas. Agenda/herencia conservadas byte a byte. Evidencia local: `.tools/drawio-mcp/t2-validation.json`.
+Verificación documental histórica del modelo anterior: `.tools/node-v22.16.0-win-x64/node.exe .tools/drawio-mcp/verify-t2.mjs` → **79/79 comprobaciones, exit 0**: 10 extractos Java exactos; UML de 18 tipos, 32 atributos y 92 firmas; tres XML idénticos a respuestas MCP reales; cinco SVG accesibles offline, 300 s y comparaciones apiladas sin desbordamiento a 375/1440. Capturas de introducción, UML completo, EXP-01 y EXP-04 inspeccionadas. Agenda/herencia conservadas byte a byte. Evidencia local: `.tools/drawio-mcp/t2-validation.json`.
 
 El recorrido nuevo de EXP-04 está verificado por HTTP y pruebas, no por un nuevo recorrido React en navegador. No es evidencia de auditoría de seguridad ni de pérdida contable.
 
 
-Verificación final de alcance: el padre reejecutó la suite sobre las cuentas corregidas: **40 pruebas, 0 fallos/errores/omisiones** (`.tools/overload-check/parent-final-backend.log`). El verificador independiente de esta última corrección no estuvo disponible: **sin dictamen independiente final**. Sus 35 pruebas/12 flujos HTTP y 6 grupos de navegador anteriores corresponden a los bytes previos; el diferencial del implementador (203 eventos idénticos) respalda que la corrección no alteró el comportamiento HTTP. No se repitió el recorrido React para este trabajo documental.
+Verificación histórica de aquel candidato: el padre reejecutó la suite sobre las cuentas corregidas: **40 pruebas, 0 fallos/errores/omisiones** (`.tools/overload-check/parent-final-backend.log`). El verificador independiente de esta última corrección no estuvo disponible: **sin dictamen independiente final**. Las 35 pruebas/12 flujos HTTP y 6 grupos de navegador anteriores corresponden a los bytes previos; el diferencial del implementador (203 eventos idénticos) respalda que la corrección no alteró el comportamiento HTTP. No se repitió el recorrido React para este trabajo documental.
 
-### Histórico anterior al rediseño
+### Histórico anterior al rediseño de anticipo
 
 La siguiente evidencia describe la versión previa, no valida el nuevo EXP-04:
 
@@ -159,9 +177,9 @@ Las pruebas de frontend usan `fetch` simulado: no sustituyen un recorrido real c
 ## Decisiones y límites
 
 - Autoridad funcional: [PRD](docs/PRD.md); contrato técnico: [API](docs/API.md); clases, composición y trazabilidad: [DOMINIO](docs/DOMINIO.md); directrices: [AGENTS](AGENTS.md).
-- Java 21, Spring Boot 3.5.9, dominio sin anotaciones Spring; React 19/TypeScript/Vite con CSS local. Dependencias fijadas en manifiestos y lockfiles de cada módulo. Cambio de requisito (2026-12-06): la interfaz pasó de laboratorio a app de cliente única; modos aislados y CONTROL se conservan en API y pruebas.
+- Java 21, Spring Boot 3.5.9, dominio sin anotaciones Spring; React 19/TypeScript/Vite con CSS local. Dependencias fijadas en manifiestos y lockfiles de cada módulo. Cambio de requisito (2026-12-06): la interfaz pasó de laboratorio a app de cliente única; modos específicos y CONTROL se conservan en API y pruebas.
 - Estado exclusivamente en memoria y operaciones serializadas por sesión. Reiniciar el proceso pierde todas las sesiones; la app crea una nueva si la guardada ya no existe.
 - Intervalos `[inicio,fin)` en hora local de Quito, fixtures fijos y atención simulada sin reloj real. Sin restricciones de jornada, zonas horarias ni concurrencia distribuida.
-- Sin autenticación, almacenamiento externo, pagos reales, reembolsos, reagendamiento ni despliegue público. Datos ficticios y pagos simulados. Cancelar únicamente pendientes sin pagos en los modos aislados; completadas/canceladas son terminales.
+- Sin autenticación, almacenamiento externo, pagos reales, reembolsos, reagendamiento ni despliegue público. Datos ficticios y pagos simulados. Cancelar únicamente pendientes sin pagos en los modos específicos; completadas/canceladas son terminales.
 - El HTML explicativo proponía consola; prevalecen PRD/API: React + HTTP. Los defectos se explican, no se reparan.
 - En Unix, `mvnw` está registrado sin permiso ejecutable: usa `bash ./mvnw …` (ver Inicio rápido).
