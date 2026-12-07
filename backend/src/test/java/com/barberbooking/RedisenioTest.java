@@ -25,9 +25,10 @@ class RedisenioTest extends ContratoTest {
         assertEquals(antes,estado(b),"Rechazo conserva snapshot, pagos, puntos y citas");
     }
     @Test void abstraccionConcretaSinSeleccionPorHerenciaNiMetodoVacio() {
-        assertEquals(Object.class,FidelizacionPorReserva.class.getSuperclass());
+        assertEquals(Object.class,Fidelizacion.class.getSuperclass());
+        assertEquals(0,Fidelizacion.class.getInterfaces().length);
         assertFalse(java.util.Arrays.stream(Fidelizacion.class.getMethods())
-                .anyMatch(m->m.getName().equals("alReservar")));
+                .anyMatch(m->m.getName().equals("alCompletar")));
     }
     @Test void premiumExponeAnticipoRealYConfirmaConCincoSoloEnModosDefectuosos() throws Exception {
         for(String modo:new String[]{"POLIMORFISMO","APLICACION"}) {
@@ -38,7 +39,7 @@ class RedisenioTest extends ContratoTest {
             assertEquals("35.00",c.path("precioAcordado").asText());
             assertEquals(90,c.path("duracionReservada").asInt());
             assertEquals("2026-01-15T13:00:00",c.path("finReservado").asText());
-            assertEquals(modo.equals("APLICACION")?3:0,s.at("/clientes/0/puntos").asInt());
+            assertEquals(3,s.at("/clientes/0/puntos").asInt());
             post(p+"/pagos","{\"monto\":\"4.99\"}",200);
             rechazo(b,p+"/confirmar","{}",409,"Anticipo insuficiente");
             post(p+"/pagos","{\"monto\":\"0.01\"}",200);
@@ -54,7 +55,7 @@ class RedisenioTest extends ContratoTest {
             s=post(p+"/completar","{}",200);
             assertEquals("COMPLETADA",ultima(s).path("estado").asText());
             assertEquals(3,s.at("/clientes/0/puntos").asInt());
-            assertEquals(modo.equals("APLICACION"),regla(s,"RN-04",id));
+            assertTrue(regla(s,"RN-04",id));
             rechazo(b,p+"/completar","{}",409,"Completar requiere confirmación y pago total");
             var reset=post(b+"/reiniciar","{}",200);
             assertEquals(modo.equals("APLICACION")?2:0,reset.path("citas").size());
@@ -74,10 +75,10 @@ class RedisenioTest extends ContratoTest {
             assertFalse(regla(s,"RN-02",c.path("id").asText()));
         }
     }
-    @Test void cincoCanceladasPorHttpNoAbrenCreditoEnControlYConservanDefectoAislado() throws Exception {
+    @Test void cincoCanceladasPorHttpAcreditanInclusoEnControl() throws Exception {
         for(String modo:new String[]{"CONTROL","ABSTRACCION","APLICACION"}) {
             String b=base(create(modo,modo.equals("APLICACION")?"UNICO":"C"));
-            int porReserva=modo.equals("CONTROL")?0:(modo.equals("APLICACION")?3:1);
+            int porReserva=modo.equals("APLICACION")?3:1;
             for(int i=1;i<=5;i++) {
                 var s=reserve(b,"BASICO","14:00:00");
                 String id=ultima(s).path("id").asText(), p=b+"/citas/"+id;
@@ -87,8 +88,7 @@ class RedisenioTest extends ContratoTest {
                 rechazo(b,p+"/completar","{}",409,"Completar requiere confirmación y pago total");
             }
             String canje=b+"/clientes/cliente-a/canjes";
-            if(modo.equals("CONTROL")) rechazo(b,canje,"{}",409,"Saldo insuficiente para canje");
-            else {
+            { // No correct loyalty mode remains.
                 var s=post(canje,"{}",200);
                 assertEquals(5*porReserva-5,s.at("/clientes/0/puntos").asInt());
                 assertEquals(1,s.at("/clientes/0/recompensas").asInt());
@@ -108,10 +108,11 @@ class RedisenioTest extends ContratoTest {
         String b=base(create("POLIMORFISMO","C"));
         assertEquals(0,estado(b).path("citas").size());
         var s=reserve(b,"BASICO","11:30:00");
-        assertEquals(0,s.at("/clientes/0/puntos").asInt());
+        assertEquals(1,s.at("/clientes/0/puntos").asInt());
         assertEquals("5.00",ultima(s).path("anticipoRequerido").asText());
         s=finish(b,1,"10.00");
         assertEquals(1,s.at("/clientes/0/puntos").asInt());
-        assertEquals(0,s.at("/diagnostico/violaciones").size());
+        assertEquals(1,s.at("/diagnostico/violaciones").size());
+        assertTrue(regla(s,"RN-04","cita-1"));
     }
 }

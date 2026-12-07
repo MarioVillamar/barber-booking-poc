@@ -54,9 +54,9 @@ class ContratoTest {
                 reserve(b,"BASICO","10:00:00");
                 s=post(b+"/citas/cita-"+i+"/cancelar","{}",200);
             }
-            assertEquals(mode.equals("CONTROL")?0:5,s.at("/clientes/0/puntos").asInt());
-            s=post(b+"/clientes/cliente-a/canjes","{}",mode.equals("CONTROL")?409:200);
-            if(!mode.equals("CONTROL")) {
+            assertEquals(5,s.at("/clientes/0/puntos").asInt());
+            s=post(b+"/clientes/cliente-a/canjes","{}",200);
+            { // CONTROL shares the authorized reservation-credit defect.
                 assertEquals(0,s.at("/clientes/0/puntos").asInt());
                 assertEquals(1,s.at("/clientes/0/recompensas").asInt());
                 assertTrue(s.path("diagnostico").path("violaciones").toString().contains("RN-04"));
@@ -93,7 +93,11 @@ class ContratoTest {
             assertEquals("10.00",s.at("/citas/0/precioAcordado").asText());
             assertEquals(30,s.at("/citas/0/duracionReservada").asInt());
             assertEquals(90,s.at("/citas/0/duracionRequerida").asInt());
-            assertEquals(4,s.at("/diagnostico/violaciones").size());
+            // 4 original service violations + 3 reservation credits + stale Basic points after setter.
+            assertEquals(8,s.at("/diagnostico/violaciones").size());
+            assertEquals(3,java.util.stream.StreamSupport.stream(s.at("/diagnostico/violaciones").spliterator(),false)
+                    .filter(v->v.path("regla").asText().equals("RN-04")).count());
+            assertTrue(s.at("/diagnostico/violaciones").toString().contains("RN-05"));
             post(p+"/pagos","{\"monto\":\"5.00\"}",200);
             s=post(p+"/completar","{}",200);
             assertEquals("COMPLETADA",s.at("/citas/0/estado").asText());
@@ -118,7 +122,7 @@ class ContratoTest {
         post(p+"/cambiar-servicio","{\"servicio\":\"BASICO\"}",409);
         post(p+"/pagos","{\"monto\":\"17.50\"}",200);
         s=post(p+"/completar","{}",200);
-        assertEquals(3,s.at("/clientes/0/puntos").asInt());
+        assertEquals(1,s.at("/clientes/0/puntos").asInt(),"Básico acreditado al reservar; cambiar a Premium no recalcula el historial");
         post(p+"/pagos","{\"monto\":\"1.00\"}",409);
         reserve(b,"BASICO","11:30:00");
         post(b+"/citas","{\"clienteId\":\"cliente-a\",\"barberoId\":\"barbero-1\",\"servicio\":\"BASICO\",\"inicio\":\"2026-01-15T11:40:00\"}",409);

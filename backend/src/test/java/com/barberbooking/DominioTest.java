@@ -13,7 +13,7 @@ class DominioTest {
     private final LocalDateTime inicio=LocalDateTime.of(2026,1,15,10,0);
     @Test void dominioProtegeEscalaYPagoAdicional() {
         assertThrows(Regla.class,()->new Pago(new java.math.BigDecimal("0.001")));
-        var c=new Cita("1","a","b",new ServicioBasico(),inicio);
+        var c=new Cita("1","a","b",new ServicioBasico(),inicio,Servicio::anticipo);
         c.pagar(Dinero.leer("10.00")); c.confirmar();
         assertThrows(Regla.class,()->c.cambiar(new ServicioBasico(),new java.math.BigDecimal("-1.00")));
         assertEquals(Dinero.leer("10.00"),c.total());
@@ -28,11 +28,12 @@ class DominioTest {
         assertEquals(Dinero.leer("10.00"),heredado.precio());
         assertEquals(30,heredado.duracion());
         assertFalse(ServicioPremium.class.isInstance(basico));
-        var c=new Cita("1","a","b",basico,inicio);
+        var c=new Cita("1","a","b",basico,inicio,Servicio::anticipo);
         var f=new Fidelizacion();
-        assertThrows(Regla.class,()->f.alCompletar(c));
+        f.alReservar(c); f.alReservar(c);
+        assertEquals(1,f.puntos());
         c.pagar(Dinero.leer("10.00")); c.confirmar(); c.completar();
-        f.alCompletar(c); f.alCompletar(c);
+        f.alReservar(c);
         assertEquals(1,f.puntos());
         assertEquals(1,f.acreditaciones().size());
     }

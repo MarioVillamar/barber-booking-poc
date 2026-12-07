@@ -17,9 +17,6 @@ public class Cita {
 
     private final java.util.function.Function<Servicio,BigDecimal> anticipo;
 
-    public Cita(String id, String clienteId, String barberoId, Servicio servicio, LocalDateTime inicio) {
-        this(id,clienteId,barberoId,servicio,inicio,Servicio::anticipo);
-    }
     public Cita(String id, String clienteId, String barberoId, Servicio servicio, LocalDateTime inicio,
                 java.util.function.Function<Servicio,BigDecimal> anticipo) {
         this.anticipo=java.util.Objects.requireNonNull(anticipo);

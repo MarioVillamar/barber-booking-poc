@@ -33,7 +33,7 @@ public final class SesionExperimento {
         citas.clear(); clientes.clear(); contador=0;
         if(modo==ModoExperimento.APLICACION) { fixtureUnico(); return snapshot(); }
         for(String letra:List.of("a","b","c")) {
-            CuentaFidelizacion f=nuevaFidelizacion();
+            Fidelizacion f=new Fidelizacion();
             clientes.put("cliente-"+letra,new Cliente("cliente-"+letra,"Cliente "+letra.toUpperCase(),f));
         }
         int cantidad=escenario.equals("B")?3:(modo==ModoExperimento.HERENCIA?2:0);
@@ -44,23 +44,17 @@ public final class SesionExperimento {
         }
         return snapshot();
     }
-    private boolean porReserva() {
-        return modo==ModoExperimento.ABSTRACCION || modo==ModoExperimento.APLICACION;
-    }
-    private CuentaFidelizacion nuevaFidelizacion() {
-        return porReserva()?new FidelizacionPorReserva():new Fidelizacion();
-    }
     private BigDecimal anticipo(Servicio servicio) {
         // La sobrecarga se resuelve por el tipo declarado Servicio, no por el objeto Premium.
         return modo==ModoExperimento.POLIMORFISMO || modo==ModoExperimento.APLICACION?
                 new AnticipoSobrecargado().calcular(servicio):servicio.anticipo();
     }
-    /** APLICACION compone los cuatro defectos; las variantes aisladas no los mezclan. */
+    /** APLICACION compone los cuatro defectos; todos los modos comparten EXP-01. */
     private void fixtureUnico() {
         Map<String,String> nombres=new LinkedHashMap<>();
         nombres.put("cliente-a","Lucía Andrade"); nombres.put("cliente-b","Mateo Quiroga");
         nombres.put("cliente-c","Valentina Rojas");
-        nombres.forEach((id,nombre)->clientes.put(id,new Cliente(id,nombre,nuevaFidelizacion())));
+        nombres.forEach((id,nombre)->clientes.put(id,new Cliente(id,nombre,new Fidelizacion())));
         int i=0;
         for(String otro:List.of("cliente-b","cliente-c")) {
             Cita c=reservarInterno(otro,barbero.id(),"BASICO",LocalDateTime.of(2026,1,15,10,30).plusMinutes(30L*i++));
@@ -93,8 +87,7 @@ public final class SesionExperimento {
                 new CitaExpuesta(citaId,clienteId,barberoId,s,inicio,this::anticipo):
                 new Cita(citaId,clienteId,barberoId,s,inicio,this::anticipo);
         citas.put(citaId,c); contador++;
-        if(cliente.fidelizacion() instanceof FidelizacionPorReserva defectuosa) defectuosa.alReservar(c);
-        // Alternativa correcta: no acreditar aquí; alCompletar valida la prestación elegible.
+        cliente.fidelizacion().alReservar(c);
         return c;
     }
     public synchronized Snapshot reservar(String cliente, String barbero, String servicio, LocalDateTime inicio) {
@@ -107,8 +100,7 @@ public final class SesionExperimento {
     public synchronized Snapshot confirmar(String cita) { cita(cita).confirmar(); return snapshot(); }
     public synchronized Snapshot cancelar(String cita) { cita(cita).cancelar(); return snapshot(); }
     public synchronized Snapshot completar(String id) {
-        Cita c=cita(id); c.completar();
-        if(cliente(c.clienteId()).fidelizacion() instanceof Fidelizacion correcta) correcta.alCompletar(c);
+        cita(id).completar();
         return snapshot();
     }
     public synchronized Snapshot cambiar(String id, String codigo, BigDecimal adicional) {
@@ -171,9 +163,8 @@ public final class SesionExperimento {
         for(Cliente cliente:clientes.values()) {
             for(var registro:cliente.fidelizacion().acreditaciones().entrySet()) {
                 Cita c=citas.get(registro.getKey());
-                if(porReserva() ||
-                        c.estado()!=EstadoCita.COMPLETADA || c.total().compareTo(c.precio())!=0)
-                    v.add(new Violacion("RN-04",c.id(),"Acreditación por reserva sin prestación elegible"));
+                // Toda acreditación ocurrió al reservar: conservar el diagnóstico histórico.
+                v.add(new Violacion("RN-04",c.id(),"Acreditación por reserva sin prestación elegible"));
                 if(registro.getValue()!=Servicio.referencia(c.servicio().codigo()).calcularPuntos())
                     v.add(new Violacion("RN-05",c.id(),"Puntos acreditados: "+registro.getValue()));
             }

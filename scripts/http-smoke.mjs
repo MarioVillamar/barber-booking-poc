@@ -75,8 +75,8 @@ async function create(modo, escenario) {
   const s = await request('POST', '', { modo, escenario }, 201);
   assert.equal(s.modo, modo);
   assert.equal(s.escenario, escenario);
-  balance(s, 0);
-  expectRules(s, []);
+  balance(s, modo === 'HERENCIA' ? 6 : escenario === 'B' ? 1 : 0);
+  expectRules(s, modo === 'HERENCIA' ? ['RN-04', 'RN-05'] : escenario === 'B' ? ['RN-04'] : []);
   return s;
 }
 
@@ -124,22 +124,17 @@ async function abstraction(modo) {
   for (let i = 0; i < 5; i++) {
     let id;
     ({ s, id } = await reserve(s, at(16, 10))); // Each cancellation frees this slot.
-    balance(s, modo === 'ABSTRACCION' ? i + 1 : 0);
+    balance(s, i + 1);
     s = await op(s, id, 'cancelar');
     assert.equal(cita(s, id).estado, 'CANCELADA');
-    balance(s, modo === 'ABSTRACCION' ? i + 1 : 0);
+    balance(s, i + 1);
   }
   assert.ok(s.citas.every(c => c.totalPagado === '0.00' && c.estado === 'CANCELADA'));
   const before = customer(s).puntos;
-  if (modo === 'ABSTRACCION') {
-    s = await action(s, `/clientes/${clienteId}/canjes`);
-    balance(s, 0, 1);
-    expectRules(s, ['RN-04']); // History must survive cancellation and redemption.
-  } else {
-    s = await reject(s, `/clientes/${clienteId}/canjes`);
-    balance(s, 0);
-    expectRules(s, []);
-  }
+  // CONTROL intentionally shares the reservation-credit defect.
+  s = await action(s, `/clientes/${clienteId}/canjes`);
+  balance(s, 0, 1);
+  expectRules(s, ['RN-04']); // History survives cancellation and redemption.
   record(`${modo}/EXP-01`, before, customer(s).puntos, s);
 }
 
@@ -164,21 +159,21 @@ async function basicLoyalty(modo) {
     assert.equal(cita(s, id).precioAcordado, '10.00');
     assert.equal(cita(s, id).duracionReservada, 30);
     assert.equal(cita(s, id).totalPagado, '10.00');
-    balance(s, index * (modo === 'CONTROL' ? 1 : 3));
+    balance(s, modo === 'CONTROL' ? 2 : 6);
     s = await op(s, id, 'completar');
-    balance(s, (index + 1) * (modo === 'CONTROL' ? 1 : 3));
+    balance(s, modo === 'CONTROL' ? 2 : 6);
     s = await reject(s, `/citas/${id}/completar`);
   }
   const before = customer(s).puntos;
   if (modo === 'CONTROL') {
     s = await reject(s, `/clientes/${clienteId}/canjes`);
     balance(s, 2);
-    expectRules(s, []);
+    expectRules(s, ['RN-04']);
   } else {
-    expectRules(s, ['RN-05']);
+    expectRules(s, ['RN-04', 'RN-05']);
     s = await action(s, `/clientes/${clienteId}/canjes`);
     balance(s, 1, 1);
-    expectRules(s, ['RN-05']);
+    expectRules(s, ['RN-04', 'RN-05']);
   }
   record(`${modo}/dos básicos`, before, customer(s).puntos, s);
 }
@@ -196,7 +191,7 @@ async function overloadedDeposit(modo) {
   assert.equal(cita(s, id).precioAcordado, '35.00');
   assert.equal(cita(s, id).duracionReservada, 90);
   assert.equal(cita(s, id).finReservado, at(15, 13));
-  balance(s, modo === 'APLICACION' ? 3 : 0);
+  balance(s, 3);
   s = await op(s, id, 'pagos', { monto: '4.99' });
   s = await reject(s, `/citas/${id}/confirmar`, undefined, 409, 'Anticipo insuficiente');
   s = await op(s, id, 'pagos', { monto: '0.01' });
@@ -215,7 +210,7 @@ async function overloadedDeposit(modo) {
   s = await op(s, id, 'completar');
   balance(s, 3);
   s = await reject(s, `/citas/${id}/completar`);
-  assert.equal(s.diagnostico.violaciones.some(v => v.citaId === id && v.regla === 'RN-04'), modo === 'APLICACION');
+  assert.equal(s.diagnostico.violaciones.some(v => v.citaId === id && v.regla === 'RN-04'), true);
   record(`${modo}/EXP-04 anticipo premium`, 0, 3, s);
   assert.deepEqual(await action(s, '/reiniciar'), initial);
 }
@@ -230,7 +225,7 @@ async function encapsulation(modo) {
     s = await reject(s, '/citas/cita-1/cambiar-servicio', { servicio: 'PREMIUM' });
     s = await reject(s, '/citas/cita-1/cambiar-servicio', { servicio: 'PREMIUM', pagoAdicional: '12.50' });
     assert.deepEqual(cita(s, 'cita-1'), initial);
-    expectRules(s, []);
+    expectRules(s, ['RN-04']);
   } else {
     s = await op(s, 'cita-1', 'cambiar-servicio', { servicio: 'PREMIUM' });
     const changed = cita(s, 'cita-1');
@@ -241,17 +236,17 @@ async function encapsulation(modo) {
     }
     assert.equal(changed.finReservado, at(15, 10, 30));
     assert.equal(changed.finRequerido, at(15, 11, 30));
-    expectRules(s, ['RN-01', 'RN-02', 'RN-03']);
+    expectRules(s, ['RN-01', 'RN-02', 'RN-03', 'RN-04', 'RN-05']);
   }
   s = await op(s, 'cita-1', 'pagos', { monto: '5.00' });
   s = await op(s, 'cita-1', 'completar');
   assert.equal(cita(s, 'cita-1').estado, 'COMPLETADA');
   assert.equal(cita(s, 'cita-1').totalPagado, '10.00');
-  balance(s, modo === 'CONTROL' ? 1 : 3);
+  balance(s, 1); // Original Basic credit is not recomputed on service change.
   if (modo === 'ENCAPSULAMIENTO') {
     for (const rule of ['RN-01', 'RN-03']) assert.ok(rules(s).includes(rule));
-  } else expectRules(s, []);
-  record(`${modo}/EXP-02`, 0, customer(s).puntos, s);
+  } else expectRules(s, ['RN-04']);
+  record(`${modo}/EXP-02`, 1, customer(s).puntos, s);
 }
 
 async function freeSlotChange() {
@@ -271,11 +266,11 @@ async function freeSlotChange() {
   assert.equal(c.inicio, at(17, 10));
   assert.equal(c.barberoId, barberoId);
   assert.equal(c.finReservado, at(17, 11, 30));
-  expectRules(s, []);
+  expectRules(s, ['RN-04', 'RN-05']); // Basic points were fixed at reservation, before changing service.
   s = await op(s, id, 'pagos', { monto: '17.50' });
   s = await op(s, id, 'completar');
-  balance(s, 3);
-  record('CONTROL/cambio libre atómico + premium', 0, 3, s);
+  balance(s, 1);
+  record('CONTROL/cambio libre atómico + premium', 0, 1, s);
 }
 
 async function protectedInputsAndReset() {
@@ -313,11 +308,11 @@ async function protectedInputsAndReset() {
   const fresh = await reserve(s, at(18, 10));
   assert.equal(fresh.id, firstId, 'Reinicio restaura contador de citas');
   assert.deepEqual(await get(peer), peer, 'Reinicio no afecta otra sesión');
-  expectRules(fresh.s, []);
-  record('CONTROL/entradas, aislamiento, reinicio', 0, 0, fresh.s);
+  expectRules(fresh.s, ['RN-04']);
+  record('CONTROL/entradas, aislamiento, reinicio', 0, 1, fresh.s);
 }
 
-async function legitimateRedemption() {
+async function completedBasicsRedemption() {
   let s = await create('CONTROL', 'C');
   let id;
   for (let i = 0; i < 5; i++) {
@@ -329,7 +324,7 @@ async function legitimateRedemption() {
   balance(s, 0, 1);
   s = await reject(s, `/clientes/${clienteId}/canjes`);
   balance(s, 0, 1);
-  expectRules(s, []);
+  expectRules(s, ['RN-04']);
   record('CONTROL/cinco básicos y canje único', 5, 0, s);
 }
 
@@ -345,7 +340,7 @@ try {
   await basicLoyalty('CONTROL');
   await freeSlotChange();
   await protectedInputsAndReset();
-  await legitimateRedemption();
+  await completedBasicsRedemption();
   console.table(rows);
   console.log(`HTTP smoke OK: ${rows.length} flujos observados contra ${base}.`);
   console.log('Solo se crearon/mutaron sesiones nuevas; permanecen en memoria hasta reiniciar el backend.');
