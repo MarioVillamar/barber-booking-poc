@@ -1,0 +1,23 @@
+# Loyalty abstraction and overloaded deposit experiment
+Authorized redesign of the academic POC; preserve existing uncommitted guide refinements.
+Branch: feat/barberbooking. Delivery: ask-on-risk; local slices only, no publishing. Forecast ~500 authored lines plus generated diagrams.
+
+## Specs
+S1. "si la implentacion correcto puede ir comentada en el codigo y pues en la explcaicion del artifac si ya ponerlo completo, y solo dejariamos como tal que use el metodo al resxerva como lo estamos usadno .." — concrete defective loyalty credits on reservation; remove the empty-method/inheritance mechanism used to activate abstraction. Retain executable CONTROL for comparison, and show correct alternative in comments and guide.
+S2. "pero quiero que sea otro caso, el caso de pubnto sya se envidencia con la herencia" — replace constant-point EXP04 with overloaded deposit calculation: calcular(Servicio) returns 5.00; calcular(ServicioPremium) returns 17.50; caller with declared Servicio selects the former. Direct premium reservation in a free slot confirms with 5.00 in POLIMORFISMO/APLICACION; CONTROL rejects 5.00 and accepts 17.50. Price stays35, duration90, total payment required35. Correct rule and diagnostics remain50%.
+S3. "dale hagmoas ese cambio en el codigo y evidencimos eso en el artifcat , asi que hay que cambiar la intro, la abtracicon y el de polimorfimos.." — implement actual Java behavior, expose observed deposit through backend (React displays backend results), update guide intro/EXP01/EXP04/general UML and relevant docs/tests. Preserve EXP02 and EXP03. Draw.io diagrams must use actual MCP; retain vertically stacked defect/correct code comparisons, accessible offline guide and300-second timing.
+
+## Tasks
+T1 | S1-S2 | route: implemented and corrected; 40 tests pass, final independent verdict unavailable (blocked proof) | commit: e1bfa07
+T2 | S3 | route: DONE; docs and actual draw.io MCP diagrams, parent79checksPASS | commit: a15facc
+T3 | S1-S3 | route: PARTIAL; S2 independentPASS, S1 final independent tool unavailable, no retry; backend high review declined by human, docs medium not due | commit: e1bfa07 + a15facc
+
+## Log
+L1. User: "dale hagmoas ese cambio en el codigo y evidencimos eso en el artifcat , asi que hay que cambiar la intro, la abtracicon y el de polimorfimos.."
+L2. Approved preceding proposal: deposit overload instead of constant-point experiment; direct Premium35 confirms with5 rather than17.50 because overload resolution uses declared Servicio. Keep customer app, no mode selector. Abstraction concrete malformed loyalty, no empty method or inheritance to switch it. CONTROL executable is retained, not just comments.
+L3. Baseline uncommitted modifications: docs/Guia-POC-5min.html and docs/diagrams/guia-poc-clases.{drawio,svg}; preserve them. Untracked .vscode/ is unrelated and must not be touched.
+L5. Independent verifier: 35 tests pass, but public Fidelizacion.registrar credits five unpaid canceled Basics and enables reward despite alCompletar rejecting. HTTP remains guarded. Reopened T1; correction worker active; docs wait for final loyalty signatures.
+L6. Independent S2 evidence PASS: fresh HTTP12 and browser6groups (Premium35/90 confirms5, complete only35, Basic reserve/cancel3, encapsulation stale10/30, redeem6->1/reward1, reset). Screenshot .tools/overload-check/verifier-premium5-confirmed.png personally inspected. Browser harness selector/port failures recovered and retained; no application source fixes or weakened checks. S1 still pending correction.
+L7. CONTROL correction: independent state owners via CuentaFidelizacion read/canje interface; no public registrar. Writer40tests/203differential/HTTP12 pass. Final independent recheck unavailable (mxdtv35g-g-n8ny failed, no verdict; no retry). Parent background job4 final suite PASS40/0fail/0error/0skip, parent-final-backend.log. Missing final independent proof remains explicit, not approved.
+L8. Final docs parent verify-t2.mjs PASS79/79; real MCP provenance/Java signatures18types32fields92signatures/10exact excerpts/stacked375+1440/offline5SVG/300s. Parent personally inspected final EXP01 and prior final EXP04/browser screenshot. Backend commit e1bfa07 (500 authoredlines cohesive risk unit); guide a15facc. Native backend high candidate consent declined in host; lineage_created=false, no review performed. Docs assessment medium,196lines,reviewDue=false under_budget. Nothing pushed; unrelated .vscode preserved.
+L4. Risk: item3 — shared loyalty/deposit contracts affect CONTROL and isolated variants; independent verification and one differential script against previous code required for unrequested behaviors. Changes explicitly requested for abstraction and EXP04 are intentional differences.
