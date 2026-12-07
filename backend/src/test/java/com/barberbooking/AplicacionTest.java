@@ -10,7 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
-/** Modo APLICACION/UNICO: composición EXP-01 + EXP-02 + EXP-03 (sin EXP-04). */
+/** Modo APLICACION/UNICO: composición de los cuatro defectos. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class AplicacionTest {

@@ -80,9 +80,10 @@ async function create(modo, escenario) {
   return s;
 }
 
-async function reject(s, suffix, body, status = 409) {
+async function reject(s, suffix, body, status = 409, message) {
   const before = await get(s);
-  await request('POST', `${pathOf(s)}${suffix}`, body, status);
+  const error = await request('POST', `${pathOf(s)}${suffix}`, body, status);
+  if (message) assert.equal(error.mensaje, message);
   const after = await get(s);
   assert.deepEqual(after, before, `Rechazo debe ser atómico: ${suffix}`);
   return after;
@@ -180,6 +181,43 @@ async function basicLoyalty(modo) {
     expectRules(s, ['RN-05']);
   }
   record(`${modo}/dos básicos`, before, customer(s).puntos, s);
+}
+
+async function overloadedDeposit(modo) {
+  let s = await request('POST', '', { modo, escenario: modo === 'APLICACION' ? 'UNICO' : 'C' }, 201);
+  const initial = structuredClone(s);
+  if (modo === 'APLICACION') {
+    s = await reject(s, '/citas', { clienteId, barberoId, servicio: 'PREMIUM', inicio: at(15, 10) });
+  }
+  let id;
+  ({ s, id } = await reserve(s, at(15, 11, 30), 'PREMIUM'));
+  const faulty = modo !== 'CONTROL';
+  assert.equal(cita(s, id).anticipoRequerido, faulty ? '5.00' : '17.50');
+  assert.equal(cita(s, id).precioAcordado, '35.00');
+  assert.equal(cita(s, id).duracionReservada, 90);
+  assert.equal(cita(s, id).finReservado, at(15, 13));
+  balance(s, modo === 'APLICACION' ? 3 : 0);
+  s = await op(s, id, 'pagos', { monto: '4.99' });
+  s = await reject(s, `/citas/${id}/confirmar`, undefined, 409, 'Anticipo insuficiente');
+  s = await op(s, id, 'pagos', { monto: '0.01' });
+  if (!faulty) {
+    s = await reject(s, `/citas/${id}/confirmar`, undefined, 409, 'Anticipo insuficiente');
+    s = await op(s, id, 'pagos', { monto: '12.50' });
+  }
+  s = await op(s, id, 'confirmar');
+  assert.equal(cita(s, id).estado, 'CONFIRMADA');
+  assert.equal(s.diagnostico.violaciones.some(v => v.citaId === id && v.regla === 'RN-02'), faulty);
+  console.log(JSON.stringify({ experimento: 'EXP-04', modo, cita: cita(s, id),
+    anticipoCorrecto: '17.50', RN02: faulty }));
+  s = await reject(s, `/citas/${id}/completar`, undefined, 409, 'Completar requiere confirmación y pago total');
+  s = await op(s, id, 'pagos', { monto: faulty ? '30.00' : '17.50' });
+  assert.ok(!s.diagnostico.violaciones.some(v => v.citaId === id && v.regla === 'RN-02'));
+  s = await op(s, id, 'completar');
+  balance(s, 3);
+  s = await reject(s, `/citas/${id}/completar`);
+  assert.equal(s.diagnostico.violaciones.some(v => v.citaId === id && v.regla === 'RN-04'), modo === 'APLICACION');
+  record(`${modo}/EXP-04 anticipo premium`, 0, 3, s);
+  assert.deepEqual(await action(s, '/reiniciar'), initial);
 }
 
 async function encapsulation(modo) {
@@ -301,7 +339,9 @@ try {
   await encapsulation('ENCAPSULAMIENTO');
   await encapsulation('CONTROL');
   await basicLoyalty('HERENCIA');
-  await basicLoyalty('POLIMORFISMO');
+  await overloadedDeposit('POLIMORFISMO');
+  await overloadedDeposit('APLICACION');
+  await overloadedDeposit('CONTROL');
   await basicLoyalty('CONTROL');
   await freeSlotChange();
   await protectedInputsAndReset();

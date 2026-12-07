@@ -51,7 +51,7 @@ Las herramientas ignoradas en `.tools/` son una comodidad opcional del entorno d
 
 **La app:** «Filo · barbería», una sola aplicación sin selector de modo ni CONTROL, diagnósticos o evidencias. Usa una única sesión `APLICACION` (escenario `UNICO`, ver [docs/API.md](docs/API.md)). Eres **Lucía Andrade** (`cliente-a`) y empiezas con **0 puntos y sin citas**. Otros clientes ya tienen turno el **15 ene 2026** a las **10:30** y **11:00**; el barbero es `barbero-1`. «Restablecer datos de demostración» (pie de página) restaura el estado inicial entre recorridos.
 
-La sesión compone objetos Java reales de EXP-01, EXP-02 y EXP-03. React solo muestra lo que devuelve la API y los rechazos del backend; no calcula reglas.
+La sesión compone objetos Java reales de los cuatro experimentos EXP-01 a EXP-04. React solo muestra lo que devuelve la API y los rechazos del backend; no calcula reglas.
 
 ### (a) Puntos que no se pierden → abstracción + herencia (EXP-01, EXP-03)
 
@@ -78,9 +78,11 @@ Pilar: **encapsulamiento**. El setter cambia solo el servicio; no actualiza prec
 
 Intenta reservar un **premium a las 10:00** del 15 ene: la app lo **rechaza** (409) porque el premium necesita 90 min y chocaría con las 10:30. La agenda valida bien la reserva directa; el fallo de (b) está en el cambio posterior, no en la disponibilidad.
 
-### EXP-04 (polimorfismo) no se ve en la app
+### (d) Premium confirma con anticipo insuficiente → polimorfismo (EXP-04)
 
-Por decisión del usuario no está en la app: como los puntos se acreditan al reservar, la constante 3 del acreditador **nunca llega a ejecutarse**. Se demuestra en su **modo aislado `POLIMORFISMO`**, en las pruebas JUnit y en la guía ([docs/Guia-POC-5min.html](docs/Guia-POC-5min.html)).
+Restablece datos. Reserva **Premium directamente el 15 ene 2026 a las 11:30** (libre hasta 13:00), paga el anticipo que muestra la app (**$5**) y confirma: **CONFIRMADA, $35, 90 min, pagado $5**. La regla exige **$17.50**. No confundir con el cambio desde Básico de (b).
+
+`AnticipoSobrecargado.calcular(Servicio)` se selecciona al compilar por el parámetro declarado Servicio, aunque el objeto sea Premium; la firma `calcular(ServicioPremium)` no se selecciona. CONTROL delega en `servicio.anticipo()`, rechaza $5 sin cambios y confirma al aportar otros $12.50. La sobrecarga en sí no es incorrecta: se usa esperando despacho dinámico. Observa RN-02 inmediatamente tras confirmar (API/pruebas, no visible en React); pagar todo elimina esa infracción. Completar sigue exigiendo $35.
 
 ## CONTROL y modos aislados
 
@@ -117,9 +119,32 @@ node .tools/browser/node_modules/playwright/cli.js install chromium
 node scripts/browser-smoke.mjs
 ```
 
-En Bash: `export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"`. URL alternativa: variable `BROWSER_URL` (predeterminado `http://127.0.0.1:5173`). Resultado real: todos los grupos pasan (ver tabla).
+En Bash: `export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"`. URL alternativa: variable `BROWSER_URL` (predeterminado `http://127.0.0.1:5173`). Resultado histórico anterior al rediseño: todos los grupos pasaron (ver tabla histórica).
 
 ## Evidencia
+
+### Rediseño ejecutado T1 (S1–S2)
+
+Según `.tools/overload-check/registrar-fix-handoff.md` (contrato final) y `.tools/overload-check/handoff.md` (frontend inicial), no reejecutado por el trabajo documental T2:
+
+| Validación | Resultado ejecutado |
+|---|---|
+| Backend offline con `.tools/overload-check/pom.xml` | 40 pruebas, exit 0 (`registrar-backend-full.log`) |
+| Foco fidelización pública + RedisenioTest | 18 pruebas de FidelizacionPublicaTest + RedisenioTest, incluidas 8 heredadas de ContratoTest, exit 0 (`registrar-green-retry.log`) |
+| Sonda HTTP mediante HttpSmokeScriptTest | 12 flujos, exit 0; POLIMORFISMO y APLICACION confirman Premium con 5; CONTROL rechaza y exige 17.50 (`registrar-http-launcher.log`, `http-smoke.log`) |
+| Diferencial antes/después de corregir las cuentas, todos los modos | 203 eventos públicos idénticos antes/después de corregir propiedad de cuentas, exit 0 (`registrar-differential-final.log`) |
+| Frontend pruebas/build | 25 pruebas, 2 archivos, exit 0; tsc/Vite OK (`frontend-test-retry.log`, `frontend-build.log`); primer intento de pruebas agotó 25 s |
+
+T2 documental: `.tools/node-v22.16.0-win-x64/node.exe .tools/drawio-mcp/verify-t2.mjs` → **79/79 comprobaciones, exit 0**: 10 extractos Java exactos; UML de 18 tipos, 32 atributos y 92 firmas; tres XML idénticos a respuestas MCP reales; cinco SVG accesibles offline, 300 s y comparaciones apiladas sin desbordamiento a 375/1440. Capturas de introducción, UML completo, EXP-01 y EXP-04 inspeccionadas. Agenda/herencia conservadas byte a byte. Evidencia local: `.tools/drawio-mcp/t2-validation.json`.
+
+El recorrido nuevo de EXP-04 está verificado por HTTP y pruebas, no por un nuevo recorrido React en navegador. No es evidencia de auditoría de seguridad ni de pérdida contable.
+
+
+Verificación final de alcance: el padre reejecutó la suite sobre las cuentas corregidas: **40 pruebas, 0 fallos/errores/omisiones** (`.tools/overload-check/parent-final-backend.log`). El verificador independiente de esta última corrección no estuvo disponible: **sin dictamen independiente final**. Sus 35 pruebas/12 flujos HTTP y 6 grupos de navegador anteriores corresponden a los bytes previos; el diferencial del implementador (203 eventos idénticos) respalda que la corrección no alteró el comportamiento HTTP. No se repitió el recorrido React para este trabajo documental.
+
+### Histórico anterior al rediseño
+
+La siguiente evidencia describe la versión previa, no valida el nuevo EXP-04:
 
 | Validación | Estado |
 |---|---|

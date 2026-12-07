@@ -39,7 +39,9 @@ No se necesita servidor frontend para las pruebas MockMvc.
 - EXP-01 acredita en alReservar, no revierte y no duplica al completar.
   EXP-02 usa exclusivamente CitaExpuesta.setServicio; no recalcula condiciones.
   EXP-03 es herencia Java real de premium, conserva precio/duración básicos.
-  EXP-04 mantiene jerarquía correcta y usa constante 3 en el acreditador.
+  EXP-04 usa AnticipoSobrecargado.calcular(Servicio) = 5.00 frente a
+  calcular(ServicioPremium) = 17.50. El parámetro declarado Servicio selecciona
+  la primera al compilar; CONTROL delega en servicio.anticipo(). RN-02, no puntos.
 - Diagnóstico observa sin reparar: historial de acreditaciones conserva RN-04/05
   tras cancelar/canjear. RN-03 incluye completadas; diferencia económica distingue
   potencial de materializada. Catálogo siempre muestra puntos de referencia.
@@ -48,7 +50,30 @@ No se necesita servidor frontend para las pruebas MockMvc.
   no numéricos, fechas locales ISO; pagos positivos y centavos exactos también
   protegidos en dominio. Sin CORS abierto, autenticación ni base de datos.
 
-## Pruebas y revisión S3
+
+Fidelización final: `Fidelizacion` y `FidelizacionPorReserva` son entidades concretas independientes que implementan `CuentaFidelizacion` (consultas y canje únicamente). Cada una posee su mapa privado y contadores; Cliente contiene una `CuentaFidelizacion`. La defectuosa acredita en `alReservar(Cita)`; CONTROL solo ofrece `alCompletar(Cita)`, que valida completada/pagada antes de acreditar una vez. No hay herencia entre ellas, hooks vacíos ni método público de registro sin validación. La alternativa correcta está comentada y CONTROL la ejecuta.
+
+## Evidencia del rediseño T1 (S1–S2)
+
+Comandos exactos y logs finales en `.tools/overload-check/registrar-fix-handoff.md` (desde la raíz):
+
+```sh
+JAVA_HOME="$PWD/.tools/jdk-21.0.13.1+2" PATH="$PWD/.tools/jdk-21.0.13.1+2/bin:$PATH" backend/mvnw -o -f .tools/overload-check/pom.xml -Dmaven.repo.local="$PWD/.tools/m2" test
+.tools/node-v22.16.0-win-x64/node.exe .tools/overload-check/registrar-differential.mjs
+```
+
+Observado en la corrección final T1: 40 pruebas, exit 0 (`registrar-backend-full.log`);
+foco FidelizacionPublicaTest + RedisenioTest: 18 (8 heredadas), exit 0
+(`registrar-green-retry.log`); sonda HTTP 12 flujos, exit 0; diferencial 203 eventos
+públicos de todos los modos idénticos antes/después de corregir las cuentas, exit 0. Premium libre 15/01/2026 11:30 confirma
+con 5.00 en POLIMORFISMO/APLICACION y RN-02; CONTROL rechaza sin mutación y
+confirma con 17.50. Ambos defectuosos rechazan 4.99; completar exige 35.00 y
+pagar todo elimina RN-02. T2 documental no vuelve a ejecutar estas pruebas.
+
+
+Verificación final de alcance: el padre reejecutó la suite sobre las cuentas corregidas: **40 pruebas, 0 fallos/errores/omisiones** (`.tools/overload-check/parent-final-backend.log`). El verificador independiente de esta última corrección no estuvo disponible: **sin dictamen independiente final**. Sus 35 pruebas/12 flujos HTTP y 6 grupos de navegador anteriores corresponden a los bytes previos; el diferencial del implementador (203 eventos idénticos) respalda que la corrección no alteró el comportamiento HTTP. No se repitió el recorrido React para este trabajo documental.
+
+## Pruebas y revisión S3 (histórico anterior al rediseño)
 
 Suite final: 14 pruebas JUnit (8 HTTP, 6 de dominio), sin omisiones.
 Cada prueba agrupada puede recorrer varios modos/operaciones; no es cobertura
@@ -68,7 +93,7 @@ por líneas ni una medición con JaCoCo.
 | Snapshots inmutables y no vivos; dos reservas concurrentes no se superponen | snapshotsProfundamenteInmutablesYReinicio, operacionesConcurrentesSonSecuencialesPorSesion |
 | JSON mal formado, campos ausentes, fechas/enums/tipos/importes inválidos, 400/404/409 estructurados | transporteExigeTiposYErroresEstructurados, entradasYRecursosInvalidos |
 
-## Evidencia TDD ejecutada
+## Evidencia TDD ejecutada (histórica, anterior al rediseño)
 
 Los archivos `*.log` locales conservan stdout y stderr combinados (`> archivo 2>&1`).
 Los comandos siguientes se ejecutaron en backend con el entorno anterior y
@@ -111,21 +136,21 @@ no errores ni dependencias de ejecución.
 ## Modo APLICACION (escenario UNICO)
 
 Añadido el 2026-12-06 (L16, contrato en [API](../docs/API.md)): una sesión que compone
-varios defectos para la aplicación de cliente. Los modos aislados y CONTROL no cambian.
+varios defectos para la aplicación de cliente. Los modos aislados y CONTROL se conservan.
 Validación: `APLICACION` solo con `UNICO` y `UNICO` solo con `APLICACION`; otra
 combinación responde 400 `{codigo,mensaje}`.
 
 | Experimento | En APLICACION | Dónde se compone (`SesionExperimento`) |
 |---|---|---|
-| EXP-01 ABSTRACCION | Sí: `FidelizacionPorReserva` en los tres clientes | `fixtureUnico()` |
+| EXP-01 ABSTRACCION | Sí: acreditación concreta al reservar, sin herencia | `reservarInterno()` |
 | EXP-02 ENCAPSULAMIENTO | Sí: toda cita es `CitaExpuesta`; cambio por `setServicio` | `reservarInterno()`, `cambiar()` |
 | EXP-03 HERENCIA | Sí: BASICO es `ServicioBasicoDefectuoso extends ServicioPremium` | `servicio()` |
-| EXP-04 POLIMORFISMO | **No** | — |
+| EXP-04 POLIMORFISMO | Sí: anticipo sobrecargado por tipo declarado Servicio | `anticipo(Servicio)`, función enviada a Cita |
 
-EXP-04 no se compone porque, al acreditar al reservar (EXP-01), `alCompletar` no
-vuelve a acreditar y la constante 3 de `FidelizacionConstante` nunca se ejecutaría.
-Decisión del usuario: mantener las definiciones; EXP-04 se demuestra solo en su modo
-aislado y en sus pruebas. Sin lógica de defecto nueva ni copias de clases.
+Rediseño aprobado: EXP-04 ya no duplica los puntos de herencia. Su anticipo se
+compone con los otros tres defectos; no exige cambiar React. anticipoRequerido
+expone el umbral efectivo 5.00; el diagnóstico conserva referencia 17.50. La
+sobrecarga es válida en Java, pero no selecciona por el tipo real del argumento.
 
 Fixture UNICO: `cliente-a` Lucía Andrade (sin citas ni puntos), `cliente-b` Mateo Quiroga
 y `cliente-c` Valentina Rojas; `barbero-1`. `cita-1` (cliente-b) y `cita-2` (cliente-c):
@@ -137,4 +162,4 @@ Pruebas: `AplicacionTest` (8): creación y combinaciones inválidas sin alterar 
 fixture, 3 puntos al reservar y conservados al cancelar, dos canceladas y un canje
 (6→1), cambio a premium sin pago adicional (10.00, 30/90 min, pagado 5.00) y
 completar tras saldo sin puntos extra, premium directo 409 sin cambios, reinicio y
-aislamiento. Suite total: 22 pruebas.
+aislamiento. Suite histórica anterior al rediseño: 22 pruebas. La suite actual T1 tiene 40.

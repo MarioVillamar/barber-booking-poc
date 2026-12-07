@@ -67,10 +67,12 @@ RN-01 a RN-06 proceden de la propuesta HTML, con precisiones; RN-07/08 cierran s
 | RF-09 | Mostrar comparación de resultado esperado y estado observado, incluyendo reglas violadas. |
 
 ## 6. Diseño defectuoso y experimentos
-Cada variante mantiene las demás reglas protegidas. CONTROL ejecuta las mismas acciones sobre datos equivalentes sin defecto. Los resultados siguientes son hipótesis a verificar, no evidencia ejecutada.
+Cada variante mantiene las demás reglas protegidas. CONTROL ejecuta las mismas acciones sobre datos equivalentes sin defecto. Los resultados siguientes definen el contrato experimental; la evidencia ejecutada se registra en README.
 
 ### EXP-01 — Abstracción (escenario C)
 Defecto: el modelo de fidelización usa el hecho `reserva creada` como sustituto de `servicio completado y pagado`; acredita al reservar y no revierte al cancelar. No acreditar nuevamente al completar la misma cita en esta variante.
+
+Fidelización final: `Fidelizacion` y `FidelizacionPorReserva` son entidades concretas independientes que implementan `CuentaFidelizacion` (consultas y canje únicamente). Cada una posee su mapa privado y contadores; Cliente contiene una `CuentaFidelizacion`. La defectuosa acredita en `alReservar(Cita)`; CONTROL solo ofrece `alCompletar(Cita)`, que valida completada/pagada antes de acreditar una vez. No hay herencia entre ellas, hooks vacíos ni método público de registro sin validación. La alternativa correcta está comentada y CONTROL la ejecuta.
 Fixture: cliente sin puntos; cinco reservas básicas pendientes, sin pagos, en intervalos disponibles. Cancelar cada una y solicitar canje.
 - Esperado: 0 puntos, canje rechazado.
 - Defectuoso: 5 puntos antes del canje, 1 recompensa, saldo final 0, ningún servicio completado ni pagado.
@@ -93,8 +95,11 @@ Fixture: dos citas básicas válidas, completadas y pagadas ($20 total). Solicit
 - Regla: RN-05. Impacto: recompensa anticipada por una jerarquía semánticamente incorrecta.
 
 ### EXP-04 — Polimorfismo (escenario C)
-Defecto: jerarquía correcta (básico y premium extienden Servicio), pero el acreditador usa constante 3 en lugar de `servicio.calcularPuntos()`.
-Fixture y resultados: iguales a EXP-03. Regla: RN-05. Causa diferente: se ignora el despacho polimórfico, no se hereda un comportamiento incorrecto.
+Defecto: `AnticipoSobrecargado` sobrecarga `calcular(Servicio servicio)` → 5.00 y `calcular(ServicioPremium servicio)` → 17.50. El coordinador recibe un parámetro declarado `Servicio`: Java selecciona la primera firma al compilar, aunque el objeto sea Premium. La sobrecarga no es incorrecta por sí misma; se confunde su resolución estática con el despacho dinámico que requiere la regla. CONTROL delega en `servicio.anticipo()` (precio del objeto / 2).
+Fixture: C vacío. Reservar Premium directamente el 15/01/2026 11:30–13:00, sin solapamientos; precio 35.00, duración 90 min. Pagar 5.00 y confirmar.
+- Esperado CONTROL: 409 «Anticipo insuficiente», sin mutación; otros 12.50 permiten confirmar con 17.50.
+- Defectuoso POLIMORFISMO/APLICACION: CONFIRMADA con 5.00, umbral efectivo expuesto 5.00, RN-02 contra referencia 17.50. Observar antes de pagar todo: el total 35.00 elimina RN-02 y sigue siendo obligatorio para completar. 4.99 se rechaza.
+- Regla: RN-02. Impacto: confirmación con 12.50 menos de anticipo; no reducción del precio ni pérdida de 25.00. Los puntos del modo aislado siguen protegidos y la jerarquía es correcta.
 
 ## 7. Contrato HTTP orientativo
 JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas decimales, fechas ISO locales. El backend es autoridad de estado. No exponer setters arbitrarios mediante HTTP.
@@ -117,8 +122,8 @@ JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas dec
 ## 8. Aplicación React del cliente
 **Decisión del 2026-12-06 (reemplaza el laboratorio anterior):** el frontend es una sola aplicación para el cliente final, aparentemente terminada. No muestra selector de experimento ni CONTROL, ni reglas, diagnósticos o evidencias. Los fallos del modelo se descubren usándola normalmente.
 
-- Sesión `APLICACION` con escenario `UNICO` (contrato en `docs/API.md`): combina los objetos defectuosos de EXP-01, EXP-02 y EXP-03 sobre una agenda con reservas de otros clientes a las 10:30 y 11:00 del 15/01/2026. La clienta empieza sin citas ni puntos.
-- EXP-04 no se compone en la aplicación: con la acreditación al reservar, su constante no llegaría a ejecutarse. Por decisión del usuario se mantienen las definiciones y EXP-04 se demuestra en su modo aislado, en las pruebas y en la guía.
+- Sesión `APLICACION` con escenario `UNICO` (contrato en `docs/API.md`): combina los objetos defectuosos de EXP-01, EXP-02, EXP-03 y EXP-04 sobre una agenda con reservas de otros clientes a las 10:30 y 11:00 del 15/01/2026. La clienta empieza sin citas ni puntos.
+- Rediseño aprobado por el usuario: EXP-04 deja de duplicar el caso de puntos de herencia y usa la sobrecarga de anticipo. Se compone también en APLICACION: Premium directo en horario libre confirma con 5.00, sin alterar precio 35.00/duración 90 ni la exigencia de pago total para completar. El diagnóstico mantiene la referencia del 50%.
 - Pantallas: reservar (servicio, día, horario), mis citas (pagar anticipo y confirmar, cancelar, pagar saldo, cambiar servicio, atención simulada de la barbería) y mis puntos (saldo, recompensas, canje). Restablecer datos de demostración de forma discreta.
 - React no calcula puntos, precios ni elegibilidad. Muestra horarios ocupados según el estado de la API y presenta los rechazos del backend.
 - Los modos aislados y CONTROL siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición.

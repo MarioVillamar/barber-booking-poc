@@ -13,12 +13,12 @@ Leer `docs/PRD.md` antes de implementar. Es la fuente de verdad de reglas, supue
 - Una aplicación local, monolítica, sin autenticación, despliegue productivo, microservicios ni arquitectura distribuida. Vite proxy hacia backend local; no abrir el backend a redes públicas.
 
 ## Diseño experimental obligatorio
-Implementar los cuatro experimentos definidos en el PRD como variantes aisladas: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Solo un defecto activo por sesión. No mezclar fallos ni introducir errores adicionales para forzar resultados. El modo CONTROL protege las reglas y sirve de comparación, no constituye otro producto. Excepción decidida por el usuario (2026-12-06): la sesión `APLICACION` que usa la app del cliente compone los objetos de EXP-01, EXP-02 y EXP-03 sin introducir lógica defectuosa nueva; las variantes aisladas y CONTROL se mantienen para pruebas y comparación (ver PRD §8).
+Implementar los cuatro experimentos definidos en el PRD como variantes aisladas: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Solo un defecto activo por sesión. No mezclar fallos ni introducir errores adicionales para forzar resultados. El modo CONTROL protege las reglas y sirve de comparación, no constituye otro producto. Excepción decidida por el usuario (2026-12-06): la sesión `APLICACION` que usa la app del cliente compone los objetos de los cuatro experimentos EXP-01 a EXP-04 sin introducir lógica defectuosa nueva; las variantes aisladas y CONTROL se mantienen para pruebas y comparación (ver PRD §8).
 
-- Abstracción: acreditar por reserva pendiente y no por prestación completada y pagada.
+- Abstracción: entidad concreta que acredita por reserva pendiente y no por prestación completada y pagada; sin herencia ni hooks vacíos para activarla. Conservar alternativa comentada y CONTROL ejecutable, sin acceso público que eluda su elegibilidad.
 - Encapsulamiento: permitir sustituir el servicio de una cita confirmada sin actualizar sus condiciones asociadas.
 - Herencia: variante básica extiende premium y hereda su cálculo de puntos; conservar precio y duración básicos.
-- Polimorfismo: jerarquía correcta, pero acreditación con constante 3 en vez de delegar en `calcularPuntos()`.
+- Polimorfismo (rediseño aprobado): anticipo sobrecargado `calcular(Servicio)` = 5.00 / `calcular(ServicioPremium)` = 17.50; el parámetro declarado Servicio selecciona 5.00 incluso con Premium. CONTROL delega en `servicio.anticipo()`. RN-02: Premium directo de 35.00 confirma indebidamente con 5.00; completar aún exige 35.00. No confundir sobrecarga estática con despacho dinámico ni con EXP-03.
 
 No simular estos fallos únicamente en React ni devolver resultados prefabricados. Deben surgir del comportamiento real de objetos Java. No usar setters, campos públicos o herencia incorrecta fuera de las variantes donde sean necesarios. Los DTO HTTP no son entidades del dominio. Mantener controles de entrada y aislamiento aun en modo defectuoso.
 

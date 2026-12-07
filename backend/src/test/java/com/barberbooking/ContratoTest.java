@@ -63,8 +63,8 @@ class ContratoTest {
             }
         }
     }
-    @Test void herenciaPolimorfismoYControl() throws Exception {
-        for(String mode:new String[]{"HERENCIA","POLIMORFISMO","CONTROL"}) {
+    @Test void herenciaYControl() throws Exception {
+        for(String mode:new String[]{"HERENCIA","CONTROL"}) {
             String b=base(create(mode,"C"));
             if(mode.equals("CONTROL")) {
                 reserve(b,"BASICO","10:00:00"); finish(b,1,"10.00");

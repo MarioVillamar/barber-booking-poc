@@ -15,7 +15,14 @@ public class Cita {
     private EstadoCita estado = EstadoCita.PENDIENTE;
     private final List<Pago> pagos = new ArrayList<>();
 
+    private final java.util.function.Function<Servicio,BigDecimal> anticipo;
+
     public Cita(String id, String clienteId, String barberoId, Servicio servicio, LocalDateTime inicio) {
+        this(id,clienteId,barberoId,servicio,inicio,Servicio::anticipo);
+    }
+    public Cita(String id, String clienteId, String barberoId, Servicio servicio, LocalDateTime inicio,
+                java.util.function.Function<Servicio,BigDecimal> anticipo) {
+        this.anticipo=java.util.Objects.requireNonNull(anticipo);
         this.id=id; this.clienteId=clienteId; this.barberoId=barberoId; this.inicio=inicio;
         this.servicio=servicio; precio=servicio.precio(); duracion=servicio.duracion();
     }
@@ -39,9 +46,10 @@ public class Cita {
         exigir(total().add(monto).compareTo(precio)<=0, "Pago excede precio registrado");
         pagos.add(pago);
     }
+    public BigDecimal anticipoRequerido() { return anticipo.apply(servicio); }
     public void confirmar() {
         exigir(estado==EstadoCita.PENDIENTE, "Solo pendiente puede confirmarse");
-        exigir(total().compareTo(servicio.anticipo())>=0, "Anticipo insuficiente");
+        exigir(total().compareTo(anticipoRequerido())>=0, "Anticipo insuficiente");
         estado=EstadoCita.CONFIRMADA;
     }
     public void cancelar() {
