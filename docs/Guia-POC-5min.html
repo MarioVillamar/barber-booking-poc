@@ -326,27 +326,45 @@
     <section id="exp04" data-seconds="30" aria-labelledby="exp04-title">
       <div class="section-head"><h2 id="exp04-title">7. Polimorfismo: sobrecarga ≠ despacho dinámico</h2><span class="time">3:40–4:10 · 30 s</span></div>
       <p class="thesis"><strong>El error no es sobrecargar métodos, sino esperar que la sobrecarga seleccione el comportamiento según el tipo real del objeto.</strong></p>
-      <p><strong>EXP-04 · C · RN-02.</strong> El método recibe una variable declarada como <code>Servicio</code>, aunque dentro venga un objeto <code>ServicioPremium</code>. Java elige <code>calcular(Servicio)</code> por cómo está declarada la variable: devuelve <strong>$5.00</strong>. No cambia a <code>calcular(ServicioPremium)</code> al ver el objeto real; esa otra firma devolvería <strong>$17.50</strong>, el anticipo correcto del Premium de $35.</p>
+      <p><strong>EXP-04 · C · RN-02.</strong> <code>AnticipoSobrecargado</code> tiene dos métodos sobrecargados.</p>
       <div class="code-comparison" role="group" aria-label="Comparación de implementación: exp04">
         <div class="incorrect"><h3>✘ Implementación defectuosa</h3>
-          <p class="source">Extractos exactos · <code>experiment/AnticipoSobrecargado.java</code> y <code>application/SesionExperimento.java</code></p>
-          <pre id="codigo-exp04" tabindex="0" aria-label="Sobrecargas reales del anticipo"><code data-source="backend/src/main/java/com/barberbooking/experiment/AnticipoSobrecargado.java">public final class AnticipoSobrecargado {
-    public BigDecimal calcular(Servicio servicio) { return new BigDecimal("5.00"); }
-    public BigDecimal calcular(ServicioPremium servicio) { return new BigDecimal("17.50"); }
-    // Correcto para cualquier Servicio: servicio.anticipo(); CONTROL ejecuta esa alternativa.
+          <p class="source">Fragmento · <code>experiment/AnticipoSobrecargado.java</code></p>
+          <pre id="codigo-exp04" tabindex="0" aria-label="Dos métodos sobrecargados del anticipo"><code data-file="backend/src/main/java/com/barberbooking/experiment/AnticipoSobrecargado.java">public BigDecimal calcular(Servicio servicio) {
+    return new BigDecimal("5.00");
+}
+
+public BigDecimal calcular(ServicioPremium servicio) {
+    return new BigDecimal("17.50");
 }</code></pre>
-          <pre tabindex="0" aria-label="Llamada con parámetro declarado Servicio"><code data-source="backend/src/main/java/com/barberbooking/application/SesionExperimento.java">    private BigDecimal anticipo(Servicio servicio) {
-        // La sobrecarga se resuelve por el tipo declarado Servicio, no por el objeto Premium.
-        return modo==ModoExperimento.POLIMORFISMO || modo==ModoExperimento.APLICACION?
-                new AnticipoSobrecargado().calcular(servicio):servicio.anticipo();
-    }</code></pre>
+          <p class="source">Se llaman desde <code>application/SesionExperimento.java</code> · fragmento simplificado de la ruta de Experimento</p>
+          <pre tabindex="0" aria-label="Llamada con parámetro declarado Servicio"><code data-file="backend/src/main/java/com/barberbooking/application/SesionExperimento.java">private BigDecimal anticipo(Servicio servicio) {
+    // ...
+    return new AnticipoSobrecargado().calcular(servicio);
+}</code></pre>
+          <p>El parámetro está declarado como <code>Servicio</code>. Por eso Java selecciona <code>calcular(Servicio)</code> al compilar y devuelve <strong>$5</strong>, incluso cuando recibe un objeto <code>ServicioPremium</code>.</p>
+          <p>La equivocación es pensar:</p>
+          <blockquote>«Como el objeto es premium, Java llamará a <code>calcular(ServicioPremium)</code>».</blockquote>
+          <p><strong>Con sobrecarga eso no sucede.</strong> El tipo real del objeto no cambia la firma seleccionada.</p>
+          <p>Luego <code>Cita.confirmar()</code> utiliza esos $5 como mínimo exigido y permite confirmar el premium de $35. Ese es el fallo observable: debería exigir <strong>$17.50</strong>.</p>
         </div>
         <div class="correct"><h3>✔ Implementación correcta (CONTROL)</h3>
-          <p class="source">Alternativa ejecutable en la rama CONTROL del extracto anterior: <code>servicio.anticipo()</code>. Su implementación real delega el precio al objeto Servicio:</p>
-          <pre tabindex="0" aria-label="Anticipo correcto delegado al objeto Servicio"><code data-source="backend/src/main/java/com/barberbooking/domain/Servicio.java">    public BigDecimal anticipo() { return precio().divide(new BigDecimal("2")).setScale(2); }</code></pre>
+          <p>En CONTROL, en cambio, se llama a <code>servicio.anticipo()</code>, que calcula el 50 % usando el <code>precio()</code> del objeto real.</p>
+          <p class="source"><strong>1. CONTROL elige la llamada correcta</strong> · el método que se llama</p>
+          <pre tabindex="0" aria-label="Llamada correcta de CONTROL"><code data-file="backend/src/main/java/com/barberbooking/application/SesionExperimento.java">return servicio.anticipo();</code></pre>
+          <p class="source"><strong>2. El cálculo delega en el objeto</strong> · <code>domain/Servicio.java</code></p>
+          <pre tabindex="0" aria-label="Anticipo delegado en precio()"><code data-file="backend/src/main/java/com/barberbooking/domain/Servicio.java">public BigDecimal anticipo() {
+    return precio().divide(new BigDecimal("2")).setScale(2);
+}</code></pre>
+          <p>La clave es <code>precio()</code>: es un método abstracto que cada servicio implementa.</p>
+          <p class="source"><strong>3. Premium proporciona su precio</strong> · <code>domain/ServicioPremium.java</code></p>
+          <pre tabindex="0" aria-label="Precio del servicio Premium"><code data-file="backend/src/main/java/com/barberbooking/domain/ServicioPremium.java">public BigDecimal precio() {
+    return new BigDecimal("35.00");
+}</code></pre>
+          <p>Aunque la variable esté declarada como <code>Servicio</code>, cuando el objeto es premium Java ejecuta <code>ServicioPremium.precio()</code>. Resultado: 35 ÷ 2 = <strong>$17.50</strong>.</p>
         </div>
       </div>
-      <p><strong>Diferencia:</strong> <code>calcular(Servicio servicio)</code> retorna $5.00 aunque reciba un Premium. <code>calcular(ServicioPremium servicio)</code> retorna $17.50, pero esa firma no se selecciona aquí. En CONTROL, <code>servicio.anticipo()</code> es una llamada de instancia: <code>precio()</code> se despacha en ejecución al Premium y calcula 35 / 2.</p>
+      <p><strong>La diferencia:</strong> la sobrecarga defectuosa elige la firma según el <strong>tipo declarado</strong>; la llamada correcta a <code>precio()</code> elige la implementación según el <strong>objeto real</strong>.</p>
       <p><strong>Disparador:</strong> restablecer; reservar <strong>Premium directamente el 15 ene 2026 a las 11:30</strong> (libre hasta 13:00), pagar $5 y confirmar. POLIMORFISMO y APLICACION dejan <strong>CONFIRMADA, precio $35, 90 min, pagado $5</strong>; el anticipo correcto es $17.50. No es el cambio de Básico a Premium de EXP-02.</p>
       <p class="control"><strong>CONTROL:</strong> $5 → 409 «Anticipo insuficiente», sin mutación; aportar otros $12.50 permite confirmar con $17.50.</p>
       <p class="effect"><strong>Observar RN-02 inmediatamente después de confirmar:</strong> faltan $12.50 de anticipo. La API expone <code>anticipoRequerido = 5.00</code> como umbral efectivo; el diagnóstico compara contra $17.50. Completar sigue exigiendo $35; pagar todo elimina RN-02, no demuestra el anticipo inicial. No implica una pérdida de $25.</p>
