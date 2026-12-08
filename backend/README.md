@@ -36,7 +36,7 @@ No se necesita servidor frontend para las pruebas MockMvc.
   sesiones no comparten entidades. Reinicio conserva ID y restaura contador/fixture.
 - DTOs record con copias de todas las listas, incluidos pagos y violaciones.
   El controlador solo conserva sesiones y traduce solicitudes.
-- EXP-01 acredita en alReservar en TODOS los modos, incluido CONTROL; no revierte y no duplica al completar.
+- EXP-01 acredita en `alReservar` en los modos experimento; no revierte y no duplica al completar. CONTROL no llama a `alReservar`: acredita en `alCompletar` al completar y pagar por completo.
   EXP-02 usa exclusivamente CitaExpuesta.setServicio; no recalcula condiciones.
   EXP-03 es herencia Java real de premium, conserva precio/duración básicos.
   EXP-04 usa AnticipoSobrecargado.calcular(Servicio) = 5.00 frente a
@@ -54,7 +54,7 @@ No se necesita servidor frontend para las pruebas MockMvc.
 
 ### Modelo vigente: una sola Fidelizacion (T1/S1–S2)
 
-Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. Dos métodos ejecutables: `alReservar(Cita)` (defectuoso; lo usan todos los modos salvo CONTROL) acredita al reservar, y `alCompletar(Cita)` (correcto; lo usa CONTROL) exige cita COMPLETADA y pagada por completo y acredita una vez por cita. `SesionExperimento` enruta: `reservarInterno` llama a `alReservar` solo si el modo no es CONTROL y `completar` llama a `alCompletar` solo en CONTROL; cancelar nunca acredita. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos.
 
 Evidencia ejecutada por el implementador, no reejecutada por T2; comandos y recuperaciones en `.tools/overload-check/single-recoveries.md`:
 
@@ -66,7 +66,7 @@ Evidencia ejecutada por el implementador, no reejecutada por T2; comandos y recu
 
 **Verificación independiente S1/S2: PASS** sobre este candidato: foco 33 y suite completa 49 ejecuciones, todas sin fallos/errores/omisiones; sonda pública de 127 comprobaciones en los seis modos, firmas sin alCompletar activo y un constructor por tipo de cita; 32 archivos fuente sin cambios y tipos retirados ausentes. Evidencia: `.tools/overload-check/independent-single-{focused,full}.log`, `independent-single-public-probe.json` e `independent-single-integrity.json`. El diferencial de 194 eventos fue inspeccionado, no reejecutado por ese verificador. El intento independiente no disponible solo correspondía a un candidato anterior, ya sustituido.
 
-No hubo nuevo recorrido React. APLICACION permanece idéntica en el diferencial; no equivale a reejecutar el navegador. La alternativa correcta de fidelización solo se comprobó como comentario, no como comportamiento ejecutado.
+No hubo nuevo recorrido React. APLICACION permanece idéntica en el diferencial; no equivale a reejecutar el navegador. Histórico: en ese candidato la alternativa correcta solo se comprobó como comentario; ahora `alCompletar` es ejecutable en CONTROL.
 
 ## Evidencia histórica del rediseño previo (sustituido)
 
@@ -153,9 +153,12 @@ no errores ni dependencias de ejecución.
 Cita y CitaExpuesta tienen un único constructor público de seis parámetros cada una, con función de anticipo explícita; no hay constructor alternativo de cinco parámetros.
 
 Añadido el 2026-12-06 (L16, contrato en [API](../docs/API.md)): una sesión que compone
-varios defectos para la aplicación de cliente. Los modos específicos y CONTROL se conservan, todos con EXP-01 activo.
-Validación: `APLICACION` solo con `UNICO` y `UNICO` solo con `APLICACION`; otra
-combinación responde 400 `{codigo,mensaje}`.
+varios defectos para la aplicación de cliente. Los modos específicos y CONTROL se conservan; CONTROL acredita con `alCompletar`.
+Validación: `APLICACION` requiere `UNICO`; `CONTROL` admite B, C y `UNICO`; los demás modos rechazan `UNICO`;
+otra combinación responde 400 `{codigo,mensaje}`. El selector Control | Experimento de la app abre `CONTROL`/`UNICO` o `APLICACION`/`UNICO`
+(mismo fixture, sesiones independientes). Para usarlo, reiniciar `./mvnw spring-boot:run` con el código actual y abrir Vite.
+
+Evidencia del escritor (commit 9fa2b38, `.tools/env-check/handoff.md`): backend 53 pruebas, 0 fallos; frontend 31; 14 flujos HTTP; 7 grupos de navegador; diferencial de 658 eventos sin diferencias inesperadas. Verificación independiente S1/S2: PASS (`.tools/env-check/verifier-*`): reejecutó backend 53 pruebas, frontend 31 y build, flujo de navegador en ambos ambientes y sondas HTTP dirigidas; inspeccionó el diferencial y los 14 flujos HTTP. Observación menor: tras cambiar de ambiente con teclado el foco vuelve al inicio de la página. Revisión nativa aprobada (`review-47749508608f5286`).
 
 | Experimento | En APLICACION | Dónde se compone (`SesionExperimento`) |
 |---|---|---|
@@ -172,7 +175,7 @@ sobrecarga es válida en Java, pero no selecciona por el tipo real del argumento
 Fixture UNICO: `cliente-a` Lucía Andrade (sin citas ni puntos), `cliente-b` Mateo Quiroga
 y `cliente-c` Valentina Rojas; `barbero-1`. `cita-1` (cliente-b) y `cita-2` (cliente-c):
 básico 10:30 y 11:00 del 2026-01-15, pagado 5.00 y confirmado, creadas por la misma ruta
-interna que las reservas (el modelo les acredita 3 puntos). El diagnóstico sigue siendo
+interna que las reservas (en APLICACION el modelo les acredita 3 puntos; en CONTROL, ninguno). El diagnóstico sigue siendo
 válido (texto «esperado» genérico) aunque el frontend no lo muestra.
 
 Pruebas: `AplicacionTest` (8): creación y combinaciones inválidas sin alterar estado,

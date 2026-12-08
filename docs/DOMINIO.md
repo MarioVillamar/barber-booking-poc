@@ -17,13 +17,13 @@ La POC compara decisiones de objetos Java, no respuestas prefabricadas. El domin
 Una cita conserva precio e intervalo reservados separados del servicio actual. Pagos se registran solo después de validar la operación completa. El cambio protegido comprueba disponibilidad, pago total propuesto y anticipo del nuevo precio antes de modificar nada. Las operaciones por sesión se serializan; HTTP utiliza snapshots DTO, no entidades mutables.
 
 
-Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. Dos métodos ejecutables: `alReservar(Cita)` (defectuoso; lo usan todos los modos salvo CONTROL) acredita al reservar, y `alCompletar(Cita)` (correcto; lo usa CONTROL) exige cita COMPLETADA y pagada por completo y acredita una vez por cita. `SesionExperimento` enruta: `reservarInterno` llama a `alReservar` solo si el modo no es CONTROL y `completar` llama a `alCompletar` solo en CONTROL; cancelar nunca acredita. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos.
 
 ## Alcance de los modos: EXP-01 compartido
 
 | EXP | Defecto real | Referencia / control disponible | Consecuencia esperada |
 |---|---|---|---|
-| 01 | Fidelización toma reserva por prestación | alCompletar comentado: solo completada/pagada; no ejecutable | Cinco cancelaciones sin pagos permiten recompensa de $10, también en CONTROL; RN-04 |
+| 01 | Fidelización toma reserva por prestación | `alCompletar` ejecutable en CONTROL: solo completada/pagada, una vez | Cinco cancelaciones sin pagos permiten recompensa de $10 en los modos experimento; en CONTROL no hay puntos; RN-04 |
 | 02 | Subtipo de Cita expone setter solo de servicio | Cambio atómico de servicio/condiciones/pago | Premium a $10/30 min, $5 anticipo, invade dos citas; RN-01/02/03 |
 | 03 | ServicioBasicoDefectuoso extends ServicioPremium; sobrescribe precio/duración, no puntos | Básico y premium hermanos | Dos reservas básicas generan 6, no 2; canje deja 1. Cantidades comparables en CONTROL, ambos con EXP-01; RN-05 |
 | 04 | AnticipoSobrecargado: calcular(Servicio) = 5.00 / calcular(ServicioPremium) = 17.50; llamada declarada Servicio | servicio.anticipo() delega en precio() del objeto | Premium directo 35/90 confirma con 5, no 17.50; RN-02 |
@@ -34,7 +34,7 @@ La app del cliente usa un modo adicional, `APLICACION` con escenario `UNICO`, qu
 
 | EXP | En APLICACION | Objeto reutilizado |
 |---|---|---|
-| 01 | Compuesto | `Fidelizacion` (única clase, acredita al reservar en todos los modos) |
+| 01 | Compuesto | `Fidelizacion` (única clase; `alReservar` defectuoso en los modos experimento, `alCompletar` correcto en CONTROL) |
 | 02 | Compuesto | `CitaExpuesta` (setter solo de servicio) |
 | 03 | Compuesto | `ServicioBasicoDefectuoso extends ServicioPremium` |
 | 04 | Compuesto | `AnticipoSobrecargado`; Cita recibe función de anticipo |

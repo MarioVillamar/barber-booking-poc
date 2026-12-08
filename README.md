@@ -49,7 +49,7 @@ Las herramientas ignoradas en `.tools/` son una comodidad opcional del entorno d
 
 ## Probar la app como cliente
 
-**La app:** «Filo · barbería», una sola aplicación sin selector de modo ni CONTROL, diagnósticos o evidencias. Usa una única sesión `APLICACION` (escenario `UNICO`, ver [docs/API.md](docs/API.md)). Eres **Lucía Andrade** (`cliente-a`) y empiezas con **0 puntos y sin citas**. Otros clientes ya tienen turno el **15 ene 2026** a las **10:30** y **11:00**; el barbero es `barbero-1`. «Restablecer datos de demostración» (pie de página) restaura el estado inicial entre recorridos.
+**La app:** «Filo · barbería», una sola aplicación sin diagnósticos ni evidencias, con un selector **Ambiente · Control | Experimento** junto al saludo. **Experimento** usa la sesión `APLICACION` (escenario `UNICO`, ver [docs/API.md](docs/API.md)) con los cuatro defectos; **Control** usa la sesión `CONTROL` (`UNICO`, mismos datos) con la referencia correcta. Cada ambiente conserva su propia sesión; cambiar no mezcla estado. «Restablecer datos de demostración» reinicia solo el ambiente activo. En ambos ambientes eres **Lucía Andrade** (`cliente-a`) y empiezas con **0 puntos y sin citas**. Otros clientes ya tienen turno el **15 ene 2026** a las **10:30** y **11:00**; el barbero es `barbero-1`. «Restablecer datos de demostración» (pie de página) restaura el estado inicial entre recorridos.
 
 La sesión compone objetos Java reales de los cuatro experimentos EXP-01 a EXP-04. React solo muestra lo que devuelve la API y los rechazos del backend; no calcula reglas.
 
@@ -84,14 +84,28 @@ Restablece datos. Reserva **Premium directamente el 15 ene 2026 a las 11:30** (l
 
 `AnticipoSobrecargado.calcular(Servicio)` se selecciona al compilar por el parámetro declarado Servicio, aunque el objeto sea Premium; la firma `calcular(ServicioPremium)` no se selecciona. CONTROL delega en `servicio.anticipo()`, rechaza $5 sin cambios y confirma al aportar otros $12.50. La sobrecarga en sí no es incorrecta: se usa esperando despacho dinámico. Observa RN-02 inmediatamente tras confirmar (API/pruebas, no visible en React); pagar todo elimina esa infracción. Completar sigue exigiendo $35.
 
+## Ambiente Control y Experimento en la app
+
+Con API y Vite iniciados (ver Inicio rápido) y reiniciado el backend tras actualizar el código, el selector del encabezado elige el ambiente. Recorrido de fidelización (EXP-01):
+
+| Ambiente | Pasos | Puntos |
+|---|---|---|
+| Experimento | Reservar Básico | 3 (sin pago ni atención); cancelar los conserva |
+| Control | Reservar Básico; cancelar | 0; 0 |
+| Control | Pagar anticipo, confirmar, pagar saldo, simular atención | +1 (Premium +3) |
+
+El ambiente elegido se recuerda en el navegador (`barberbooking.ambiente`) y cada uno guarda su propia sesión (`barberbooking.sesion`, `barberbooking.sesion.control`).
+
+**Evidencia del escritor (cambio CONTROL/selector, commit 9fa2b38; fuente `.tools/env-check/handoff.md`):** backend 53 pruebas, 0 fallos; frontend 31 pruebas; 14 flujos HTTP; 7 grupos de navegador; diferencial de 658 eventos sin diferencias inesperadas (470 idénticos, 188 de CONTROL con salida idéntica salvo fidelización). Verificación independiente S1/S2: PASS (`.tools/env-check/verifier-*`): reejecutó backend 53 pruebas, frontend 31 y build, flujo de navegador en ambos ambientes y sondas HTTP dirigidas; inspeccionó el diferencial y los 14 flujos HTTP. Observación menor: tras cambiar de ambiente con teclado el foco vuelve al inicio de la página. Revisión nativa aprobada (`review-47749508608f5286`).
+
 ## CONTROL y modos específicos
 
-No viven en la interfaz. Todos comparten la fidelización defectuosa: CONTROL también acredita al reservar. Solo las demás protecciones tienen comparación ejecutable; RN-04 usa una alternativa comentada ilustrativa.
+CONTROL es ahora el ambiente Control de la interfaz y también se ejerce en pruebas. Los modos experimento usan `alReservar`; CONTROL acredita con `alCompletar`.
 
 | Dónde | Qué cubre |
 |---|---|
 | API (`POST /api/sesiones {"modo":"…","escenario":"…"}`, ver [docs/API.md](docs/API.md)) | `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, `CONTROL` y `APLICACION` |
-| JUnit/MockMvc en `backend/src/test` | Caracterización del defecto global de fidelización y de las demás diferencias frente a CONTROL, rechazos atómicos y contratos HTTP |
+| JUnit/MockMvc en `backend/src/test` | Caracterización de la fidelización por modo (`alReservar` frente a `alCompletar` en CONTROL) y de las demás diferencias frente a CONTROL, rechazos atómicos y contratos HTTP |
 | `scripts/http-smoke.mjs` | Sonda HTTP independiente de los modos específicos y CONTROL |
 | [docs/Guia-POC-5min.html](docs/Guia-POC-5min.html) | Guía de exposición de 5 minutos con código, diagramas y recorridos |
 
@@ -123,9 +137,9 @@ En Bash: `export PLAYWRIGHT_BROWSERS_PATH="$PWD/.tools/browsers"`. URL alternati
 
 ## Evidencia
 
-### Modelo vigente: una sola Fidelizacion (T1/S1–S2)
+### Modelo (T1/S1–S2; actualizado: CONTROL usa `alCompletar`)
 
-Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. Dos métodos ejecutables: `alReservar(Cita)` (defectuoso; lo usan todos los modos salvo CONTROL) acredita al reservar, y `alCompletar(Cita)` (correcto; lo usa CONTROL) exige cita COMPLETADA y pagada por completo y acredita una vez por cita. `SesionExperimento` enruta: `reservarInterno` llama a `alReservar` solo si el modo no es CONTROL y `completar` llama a `alCompletar` solo en CONTROL; cancelar nunca acredita. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos.
 
 Evidencia ejecutada por el implementador, no reejecutada por T2; comandos y recuperaciones en `.tools/overload-check/single-recoveries.md`:
 
@@ -137,7 +151,7 @@ Evidencia ejecutada por el implementador, no reejecutada por T2; comandos y recu
 
 **Verificación independiente S1/S2: PASS** sobre este candidato: foco 33 y suite completa 49 ejecuciones, todas sin fallos/errores/omisiones; sonda pública de 127 comprobaciones en los seis modos, firmas sin alCompletar activo y un constructor por tipo de cita; 32 archivos fuente sin cambios y tipos retirados ausentes. Evidencia: `.tools/overload-check/independent-single-{focused,full}.log`, `independent-single-public-probe.json` e `independent-single-integrity.json`. El diferencial de 194 eventos fue inspeccionado, no reejecutado por ese verificador. El intento independiente no disponible solo correspondía a un candidato anterior, ya sustituido.
 
-No hubo nuevo recorrido React. APLICACION permanece idéntica en el diferencial; no equivale a reejecutar el navegador. La alternativa correcta de fidelización solo se comprobó como comentario, no como comportamiento ejecutado.
+No hubo nuevo recorrido React. APLICACION permanece idéntica en el diferencial; no equivale a reejecutar el navegador. Histórico: en ese candidato la alternativa correcta solo se comprobó como comentario; ahora `alCompletar` es ejecutable en CONTROL (ver «Ambiente Control y Experimento»).
 
 Validación documental actual: `.tools/node-v22.16.0-win-x64/node.exe .tools/drawio-mcp/verify-single.mjs` → **82/82 comprobaciones, exit 0**. Diez extractos exactos (incluido el comentario correcto en el mismo archivo), UML de 16 tipos/29 atributos/79 firmas, XML de MCP auténtico, cinco SVG offline, 300 s y comparaciones apiladas sin desbordamiento a 375/1440. Agenda, herencia y despacho conservados byte a byte. Capturas inspeccionadas: introducción, EXP-01, EXP-04 y UML completo. Evidencia local: `.tools/drawio-mcp/single-validation.json`.
 
@@ -177,7 +191,7 @@ Las pruebas de frontend usan `fetch` simulado: no sustituyen un recorrido real c
 ## Decisiones y límites
 
 - Autoridad funcional: [PRD](docs/PRD.md); contrato técnico: [API](docs/API.md); clases, composición y trazabilidad: [DOMINIO](docs/DOMINIO.md); directrices: [AGENTS](AGENTS.md).
-- Java 21, Spring Boot 3.5.9, dominio sin anotaciones Spring; React 19/TypeScript/Vite con CSS local. Dependencias fijadas en manifiestos y lockfiles de cada módulo. Cambio de requisito (2026-12-06): la interfaz pasó de laboratorio a app de cliente única; modos específicos y CONTROL se conservan en API y pruebas.
+- Java 21, Spring Boot 3.5.9, dominio sin anotaciones Spring; React 19/TypeScript/Vite con CSS local. Dependencias fijadas en manifiestos y lockfiles de cada módulo. Cambio de requisito (2026-12-06): la interfaz pasó de laboratorio a app de cliente única; modos específicos y CONTROL se conservan en API y pruebas. Cambio posterior: la app añade el selector Control | Experimento y CONTROL acredita con `alCompletar`.
 - Estado exclusivamente en memoria y operaciones serializadas por sesión. Reiniciar el proceso pierde todas las sesiones; la app crea una nueva si la guardada ya no existe.
 - Intervalos `[inicio,fin)` en hora local de Quito, fixtures fijos y atención simulada sin reloj real. Sin restricciones de jornada, zonas horarias ni concurrencia distribuida.
 - Sin autenticación, almacenamiento externo, pagos reales, reembolsos, reagendamiento ni despliegue público. Datos ficticios y pagos simulados. Cancelar únicamente pendientes sin pagos en los modos específicos; completadas/canceladas son terminales.

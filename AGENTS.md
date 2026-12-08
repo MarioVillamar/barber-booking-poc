@@ -13,8 +13,8 @@ Leer `docs/PRD.md` antes de implementar. Es la fuente de verdad de reglas, supue
 - Una aplicación local, monolítica, sin autenticación, despliegue productivo, microservicios ni arquitectura distribuida. Vite proxy hacia backend local; no abrir el backend a redes públicas.
 
 ## Diseño experimental obligatorio
-Implementar los cuatro experimentos definidos en el PRD: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Decisión posterior del usuario: EXP-01 es global; todos los modos usan la única Fidelizacion defectuosa, por lo que ya no se garantiza un solo defecto por sesión. CONTROL conserva las demás protecciones, pero no es referencia ejecutable correcta de fidelización. APLICACION compone los cuatro defectos. No añadir otros fallos para forzar resultados; conservar separación de sesiones y controles de entrada (PRD §6/8).
-- Abstracción: una sola clase `Fidelizacion` en rojo, activa mediante `alReservar(Cita)` en todos los modos. La alternativa correcta `alCompletar(Cita)` debe quedar únicamente comentada en el mismo archivo y mostrarse como ilustrativa en la guía; no ejecutar una alternativa de fidelización en CONTROL ni crear clases/interfaces auxiliares para seleccionarla.
+Implementar los cuatro experimentos definidos en el PRD: `ABSTRACCION`, `ENCAPSULAMIENTO`, `HERENCIA`, `POLIMORFISMO`, más `CONTROL`. Decisión posterior del usuario: los modos experimento comparten la única Fidelizacion defectuosa (`alReservar`), por lo que no se garantiza un solo defecto por sesión; CONTROL acredita al completar con `alCompletar` (correcto, ejecutable). APLICACION compone los cuatro defectos. La app del cliente muestra un selector visible Control/Experimento: Experimento = `APLICACION`/`UNICO`, Control = `CONTROL`/`UNICO`, cada uno con su sesión. No añadir otros fallos para forzar resultados; conservar separación de sesiones y controles de entrada (PRD §6/8).
+- Abstracción: una sola clase `Fidelizacion` en rojo, con `alReservar(Cita)` defectuoso (modos experimento) y `alCompletar(Cita)` correcto (CONTROL), ambos ejecutables en el mismo archivo; no crear clases/interfaces auxiliares para seleccionarlos.
 - Encapsulamiento: permitir sustituir el servicio de una cita confirmada sin actualizar sus condiciones asociadas.
 - Herencia: variante básica extiende premium y hereda su cálculo de puntos; conservar precio y duración básicos.
 - Polimorfismo (rediseño aprobado): anticipo sobrecargado `calcular(Servicio)` = 5.00 / `calcular(ServicioPremium)` = 17.50; el parámetro declarado Servicio selecciona 5.00 incluso con Premium. CONTROL delega en `servicio.anticipo()`. RN-02: Premium directo de 35.00 confirma indebidamente con 5.00; completar aún exige 35.00. No confundir sobrecarga estática con despacho dinámico ni con EXP-03.
@@ -54,7 +54,7 @@ La estructura es orientativa: evitar interfaces, repositorios genéricos o capas
 
 ## Convenciones y flujo de trabajo
 1. Revisar PRD y preparar un plan breve con clases, responsabilidades y trazabilidad EXP/RN.
-2. Caracterizar el contrato vigente: EXP-01 compartido por todos los modos y controles ejecutables de las demás reglas; no activar el método correcto comentado para hacer pasar una prueba.
+2. Caracterizar el contrato vigente: EXP-01 en los modos experimento y CONTROL con `alCompletar` ejecutable; no alterar `alReservar` para hacer pasar una prueba.
 3. Exponer casos de uso mediante HTTP y conectar React. La UI muestra estados reales, no calcula reglas de negocio.
 4. Ejecutar pruebas, compilación y flujo manual de los cuatro experimentos; documentar resultados observados y limitaciones en README.
 

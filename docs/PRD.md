@@ -4,7 +4,7 @@
 ## 1. Propósito y alcance
 Demostrar que un sistema orientado a objetos puede compilar y ejecutar operaciones normales, pero permitir beneficios indebidos cuando el modelo o diseño no protege las reglas del negocio. La guía de semana 2 exige variantes de entidades, estado mutable, cálculos, tres o más reglas y un fallo observable por cada pilar: abstracción, encapsulamiento, herencia y polimorfismo.
 
-Incluye exclusivamente B (cambio de servicio) y C (fidelización), con cuatro experimentos y controles de alcance limitado: todos comparten EXP-01. React es un banco de pruebas visual para operaciones reales del backend Java, no una aplicación comercial. Excluye reagendamiento, penalizaciones, reembolsos, pagos reales, autenticación, persistencia y administración de barberías. Se conserva cancelación simple de reservas pendientes.
+Incluye exclusivamente B (cambio de servicio) y C (fidelización), con cuatro experimentos y controles de alcance limitado: CONTROL ejecuta la fidelización correcta. React es un banco de pruebas visual para operaciones reales del backend Java, no una aplicación comercial. Excluye reagendamiento, penalizaciones, reembolsos, pagos reales, autenticación, persistencia y administración de barberías. Se conserva cancelación simple de reservas pendientes.
 
 ## 2. Dominio y supuestos explícitos
 Una barbería dispone de barberos, clientes y un catálogo fijo. Una cita reserva tiempo de un barbero para un cliente y un servicio. Los precios no cambian durante el experimento.
@@ -67,14 +67,14 @@ RN-01 a RN-06 proceden de la propuesta HTML, con precisiones; RN-07/08 cierran s
 | RF-09 | Mostrar comparación de resultado esperado y estado observado, incluyendo reglas violadas. |
 
 ## 6. Diseño defectuoso y experimentos
-Decisión posterior aprobada: EXP-01 está activo en todos los modos, incluido CONTROL; por tanto, ya no hay aislamiento de un solo defecto por sesión. CONTROL sigue comparando precio/duración, anticipo, disponibilidad, pagos y transiciones; no protege RN-04. Los resultados siguientes definen el contrato experimental; la evidencia ejecutada se registra en README.
+Decisión posterior aprobada (superada parcialmente por la del selector de ambiente): EXP-01 está activo en los modos experimento; por tanto, no hay aislamiento de un solo defecto por sesión. CONTROL compara precio/duración, anticipo, disponibilidad, pagos, transiciones y fidelización: acredita con `alCompletar` (RN-04 protegida). Los resultados siguientes definen el contrato experimental; la evidencia ejecutada se registra en README.
 
 ### EXP-01 — Abstracción (escenario C)
 Defecto: el modelo de fidelización usa el hecho `reserva creada` como sustituto de `servicio completado y pagado`; acredita al reservar y no revierte al cancelar. No acreditar nuevamente al completar en ningún modo.
 
-Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. `alReservar(Cita)` acredita una vez en todos los modos, incluido CONTROL. La alternativa correcta `alCompletar(Cita)` existe únicamente dentro de un comentario del mismo archivo: no es ejecutable ni se invoca. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos. CONTROL deja de proteger RN-04; conserva las protecciones de anticipo, agenda, cambio, pagos y transiciones.
+Fidelización actual (decisión posterior del usuario): una sola clase concreta `Fidelizacion`, con mapa y contadores privados; Cliente contiene una `Fidelizacion`. Dos métodos ejecutables: `alReservar(Cita)` (defectuoso; lo usan todos los modos salvo CONTROL) acredita al reservar, y `alCompletar(Cita)` (correcto; lo usa CONTROL) exige cita COMPLETADA y pagada por completo y acredita una vez por cita. `SesionExperimento` enruta: `reservarInterno` llama a `alReservar` solo si el modo no es CONTROL y `completar` llama a `alCompletar` solo en CONTROL; cancelar nunca acredita. No hay interfaz de fidelización, clases alternativas, selección por herencia ni hooks vacíos.
 Fixture: cliente sin puntos; cinco reservas básicas pendientes, sin pagos, en intervalos disponibles. Cancelar cada una y solicitar canje.
-- Referencia ideal solo comentada, no ejecutada: 0 puntos, canje rechazado.
+- CONTROL (ejecutable): 0 puntos al reservar y cancelar, canje rechazado; +1 por Básico (+3 Premium) solo al completar y pagar por completo.
 - Activo en ABSTRACCION y CONTROL: 5 puntos antes del canje, 1 recompensa, saldo final 0, ningún servicio completado ni pagado.
 - Regla: RN-04. Impacto: recompensa de valor comercial $10 sin consumo elegible.
 
@@ -88,7 +88,7 @@ Acciones: cambiar A a premium; consultar estado; pagar los $5 restantes registra
 - Control adicional: con horario libre, cambiar básico a premium aportando $12.50 de pago adicional sobre los $5 iniciales. El control valida y aplica el pago y cambio atómicamente: precio $35, duración 90 min, total pagado $17.50. Si falla disponibilidad, no registra el pago ni cambia la cita.
 
 ### EXP-03 — Herencia (escenario C)
-Defecto: `ServicioBasicoDefectuoso extends ServicioPremium`; sobrescribe precio y duración con valores básicos, pero hereda `calcularPuntos()` = 3. Fidelización sí delega en el método del objeto, pero ya acredita al reservar en todos los modos.
+Defecto: `ServicioBasicoDefectuoso extends ServicioPremium`; sobrescribe precio y duración con valores básicos, pero hereda `calcularPuntos()` = 3. Fidelización sí delega en el método del objeto, pero acredita al reservar en los modos experimento.
 Fixture HERENCIA: dos básicos confirmados y pagados ($20 total), con 6 puntos ya acreditados al reservar, antes de completar. CONTROL prepara dos básicos equivalentes y ya tiene 2 puntos; solicitar canje compara cantidades, no el evento de elegibilidad.
 - CONTROL, cantidad de referencia: 2 puntos desde la reserva, canje rechazado; RN-04 también está infringida.
 - Defectuoso: 6 puntos, canje exitoso, saldo final 1.
@@ -120,18 +120,18 @@ JSON, prefijo `/api/sesiones`; identificadores opacos, importes como cadenas dec
 Éxito 200/201 con estado actualizado; 400 entrada inválida, 404 recurso inexistente, 409 regla de negocio impide operación. Error estructurado `{codigo, mensaje}`. Diagnóstico observa reglas sin reparar el estado defectuoso. CONTROL puede usarse con ambos fixtures; cada modo defectuoso solo con su escenario asociado.
 
 ## 8. Aplicación React del cliente
-**Decisión del 2026-12-06 (reemplaza el laboratorio anterior):** el frontend es una sola aplicación para el cliente final, aparentemente terminada. No muestra selector de experimento ni CONTROL, ni reglas, diagnósticos o evidencias. Los fallos del modelo se descubren usándola normalmente.
+**Decisión del 2026-12-06 (reemplaza el laboratorio anterior):** el frontend es una sola aplicación para el cliente final, sin reglas, diagnósticos ni evidencias; los fallos se descubren usándola normalmente. **Decisión posterior (sustituye «sin selector ni CONTROL»):** la app muestra un selector visible **Control | Experimento**. Experimento = sesión `APLICACION`/`UNICO` (cuatro defectos); Control = sesión `CONTROL`/`UNICO` con el mismo fixture y fidelización correcta al completar. Cada ambiente tiene su sesión y datos; «Restablecer datos de demostración» solo reinicia el activo; React no calcula reglas.
 
 - Sesión `APLICACION` con escenario `UNICO` (contrato en `docs/API.md`): combina los objetos defectuosos de EXP-01, EXP-02, EXP-03 y EXP-04 sobre una agenda con reservas de otros clientes a las 10:30 y 11:00 del 15/01/2026. La clienta empieza sin citas ni puntos.
 - Rediseño aprobado por el usuario: EXP-04 deja de duplicar el caso de puntos de herencia y usa la sobrecarga de anticipo. Se compone también en APLICACION: Premium directo en horario libre confirma con 5.00, sin alterar precio 35.00/duración 90 ni la exigencia de pago total para completar. El diagnóstico mantiene la referencia del 50%.
 - Pantallas: reservar (servicio, día, horario), mis citas (pagar anticipo y confirmar, cancelar, pagar saldo, cambiar servicio, atención simulada de la barbería) y mis puntos (saldo, recompensas, canje). Restablecer datos de demostración de forma discreta.
 - React no calcula puntos, precios ni elegibilidad. Muestra horarios ocupados según el estado de la API y presenta los rechazos del backend.
-- Los modos específicos y CONTROL siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición.
+- Los modos específicos siguen en la API para las pruebas automáticas, la comparación esperado/observado y la guía de exposición; CONTROL además se usa desde el selector de la app.
 
 ## 9. Calidad y aceptación
 - Java 21, Maven, JUnit 5; Spring Boot solo para transporte HTTP; React/TS/Vite; memoria. Sin dependencias externas en ejecución ni credenciales. Arranque local documentado.
-- Pruebas deterministas con fixtures independientes. Probar los cuatro resultados defectuosos y los controles disponibles (RN-04 no tiene alternativa ejecutable), incluidos saldos antes/después del canje, estado tras rechazo y ausencia de mutación parcial.
-- Caracterización vigente: Premium acredita 3 al reservar y completar no duplica; cinco básicos reservados acreditan 5 y permiten un único canje; doble acreditación no aumenta saldo; intervalos contiguos válidos; reserva superpuesta rechazada; pago negativo o excesivo rechazado; cancelación libera horario; sesión nueva no comparte estado.
+- Pruebas deterministas con fixtures independientes. Probar los cuatro resultados defectuosos y los controles ejecutables (CONTROL incluye RN-04 con `alCompletar`), incluidos saldos antes/después del canje, estado tras rechazo y ausencia de mutación parcial.
+- Caracterización vigente (modos experimento): Premium acredita 3 al reservar y completar no duplica; cinco básicos reservados acreditan 5 y permiten un único canje; doble acreditación no aumenta saldo; intervalos contiguos válidos; reserva superpuesta rechazada; pago negativo o excesivo rechazado; cancelación libera horario; sesión nueva no comparte estado.
 - Pruebas HTTP mínimas: creación/reinicio, flujo B y C, errores 400/409, aislamiento. Build frontend exitoso y recorrido manual de cada experimento. Registrar resultados reales, no inventar evidencia.
 - Entregables: código backend/frontend, suite JUnit, README con comandos y tabla esperado/observado por EXP, documentación de dominio. La versión defectuosa es el objeto de estudio; CONTROL es referencia comparativa de las demás protecciones, no de fidelización.
 
