@@ -18,6 +18,7 @@ El backend debe ejecutarse en `127.0.0.1:8080`; Vite escucha solo en loopback y 
 ## Cómo funciona
 
 - La cabecera tiene el selector «Ambiente: Control | Experimento» (`SelectorAmbiente`, `aria-pressed`). Experimento usa `APLICACION/UNICO` (`barberbooking.sesion`); Control usa `CONTROL/UNICO` (`barberbooking.sesion.control`). La elección se guarda en `barberbooking.ambiente`; cada ambiente conserva su propia sesión y «Restablecer» solo afecta al activo.
+- Solo en Control, «Cambiar servicio» muestra cuánto falta por pagar del servicio elegido (anticipo y total vienen del backend en `catalogo[].anticipo`/`precio`; React solo resta) con los botones «Pagar anticipo y cambiar» y «Pagar todo y cambiar»; Experimento no lo muestra.
 - Al cargar lee `localStorage["barberbooking.sesion"]` y consulta esa sesión; si falta o responde 404, crea una sesión nueva en el backend y guarda su id (`src/api.ts`, único adaptador de red).
 - Secciones: **Reservar** (servicio → día → horario en la «pizarra de turnos»), **Mis citas** (pagar anticipo, cancelar, pagar saldo, cambiar servicio, simular la atención de la barbería) y **Mis puntos** (canje). En móvil se cambia de sección con la barra inferior; desde 960 px se muestran en dos columnas.
 - El frontend no calcula reglas de negocio: precios, puntos, importes y autorización los decide el backend. Los horarios «Ocupado» solo reflejan las citas pendientes/confirmadas del estado recibido. Los rechazos se muestran como «No se pudo <acción>: <mensaje>» y van seguidos de un GET de refresco; las mutaciones no se reintentan.

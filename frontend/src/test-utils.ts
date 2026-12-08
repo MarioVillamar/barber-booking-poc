@@ -11,8 +11,8 @@ export const cita = (extra: Partial<Cita> = {}): Cita => ({
 export const sesion = (citas: Cita[] = [], puntos = 0): Sesion => ({
   id: 's1', modo: 'APLICACION', escenario: 'UNICO',
   catalogo: [
-    { codigo: 'BASICO', nombre: 'Corte básico', precio: '10.00', duracionMinutos: 30, puntos: 1 },
-    { codigo: 'PREMIUM', nombre: 'Corte premium', precio: '20.00', duracionMinutos: 90, puntos: 3 },
+    { codigo: 'BASICO', nombre: 'Corte básico', precio: '10.00', anticipo: '5.00', duracionMinutos: 30, puntos: 1 },
+    { codigo: 'PREMIUM', nombre: 'Corte premium', precio: '20.00', anticipo: '10.00', duracionMinutos: 90, puntos: 3 },
   ],
   clientes: [
     { id: 'cliente-a', nombre: 'Valeria Andrade', puntos, recompensas: 0 },

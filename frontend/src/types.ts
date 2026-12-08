@@ -1,4 +1,4 @@
-export interface Servicio { codigo: string; nombre: string; precio: string; duracionMinutos: number; puntos: number }
+export interface Servicio { codigo: string; nombre: string; precio: string; anticipo: string; duracionMinutos: number; puntos: number }
 export interface Cliente { id: string; nombre: string; puntos: number; recompensas: number }
 export interface Barbero { id: string; nombre: string }
 export interface Pago { monto: string }

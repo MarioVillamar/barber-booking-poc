@@ -124,7 +124,7 @@ export function App() {
         </div>
         <div className="columna">
           <div className="seccion" data-activa={seccion === 'citas'}>
-            <MisCitas citas={misCitas} catalogo={sesion.catalogo} ocupado={pendiente} acciones={acciones} />
+            <MisCitas citas={misCitas} catalogo={sesion.catalogo} ocupado={pendiente} acciones={acciones} mostrarFaltante={ambiente === 'CONTROL'} />
           </div>
           <div className="seccion" data-activa={seccion === 'puntos'}>
             {yo && <MisPuntos cliente={yo} ocupado={pendiente}

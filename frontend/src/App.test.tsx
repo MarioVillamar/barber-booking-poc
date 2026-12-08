@@ -265,3 +265,54 @@ describe('ambiente Control / Experimento', () => {
     expect(posts(fetcher)[1]).toEqual({ modo: 'CONTROL', escenario: 'UNICO' });
   });
 });
+
+describe('cambio de servicio: faltante por pagar (solo Control)', () => {
+  const sesionControl = (pagado: string) => {
+    const base = sesion([cita({ estado: 'CONFIRMADA', totalPagado: pagado, saldoPendiente: pagado === '5.00' ? '5.00' : '0.00' })]);
+    return {
+      ...base, id: 'c1', modo: 'CONTROL',
+      catalogo: [
+        { codigo: 'BASICO', nombre: 'Corte básico', precio: '10.00', anticipo: '5.00', duracionMinutos: 30, puntos: 1 },
+        { codigo: 'PREMIUM', nombre: 'Corte premium', precio: '35.00', anticipo: '17.50', duracionMinutos: 90, puntos: 3 },
+      ],
+    };
+  };
+  const abrirControl = async (pagado: string) => {
+    localStorage.setItem('barberbooking.ambiente', 'CONTROL');
+    localStorage.setItem('barberbooking.sesion.control', 'c1');
+    const srv = servidor(sesionControl(pagado));
+    await abrir();
+    clic('Cambiar servicio');
+    fireEvent.click(screen.getByRole('radio', { name: /Corte premium/ }));
+    return srv;
+  };
+  const RUTA = 'POST /api/sesiones/c1/citas/cita-3/cambiar-servicio';
+
+  it('pagado el anticipo ($5) muestra $12.50 / $30.00 y envía ese pagoAdicional', async () => {
+    const { cuerpo } = await abrirControl('5.00');
+    expect(screen.getByText(/Para cubrir el anticipo de Corte premium te faltan/)).toHaveTextContent('$12.50');
+    expect(screen.getByText(/Para pagarlo completo te faltan/)).toHaveTextContent('$30.00');
+    clic('Pagar anticipo y cambiar ($12.50)');
+    await waitFor(() => expect(cuerpo(RUTA)).toEqual({ servicio: 'PREMIUM', pagoAdicional: '12.50' }));
+  });
+  it('pagar todo y cambiar envía el faltante completo', async () => {
+    const { cuerpo } = await abrirControl('5.00');
+    clic('Pagar todo y cambiar ($30.00)');
+    await waitFor(() => expect(cuerpo(RUTA)).toEqual({ servicio: 'PREMIUM', pagoAdicional: '30.00' }));
+  });
+  it('pagado todo el básico ($10) muestra $7.50 / $25.00', async () => {
+    await abrirControl('10.00');
+    expect(screen.getByText(/Para cubrir el anticipo/)).toHaveTextContent('$7.50');
+    expect(screen.getByText(/Para pagarlo completo/)).toHaveTextContent('$25.00');
+    expect(screen.getByRole('button', { name: 'Pagar anticipo y cambiar ($7.50)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pagar todo y cambiar ($25.00)' })).toBeInTheDocument();
+  });
+  it('no muestra faltantes antes de elegir servicio ni en Experimento', async () => {
+    servidor(sesion([cita({ estado: 'CONFIRMADA', totalPagado: '5.00', saldoPendiente: '5.00' })]));
+    await abrir();
+    clic('Cambiar servicio');
+    fireEvent.click(screen.getByRole('radio', { name: /Corte premium/ }));
+    expect(screen.queryByText(/te faltan/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pagar (anticipo|todo) y cambiar/ })).not.toBeInTheDocument();
+  });
+});

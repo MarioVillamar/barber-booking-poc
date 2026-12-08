@@ -9,7 +9,7 @@ public record Snapshot(String id, String modo, String escenario, List<ServicioDt
         catalogo=List.copyOf(catalogo); clientes=List.copyOf(clientes);
         barberos=List.copyOf(barberos); citas=List.copyOf(citas);
     }
-    public record ServicioDto(String codigo, String nombre, String precio, int duracionMinutos, int puntos) {}
+    public record ServicioDto(String codigo, String nombre, String precio, String anticipo, int duracionMinutos, int puntos) {}
     public record ClienteDto(String id, String nombre, int puntos, int recompensas) {}
     public record BarberoDto(String id, String nombre) {}
     public record PagoDto(String monto) {}

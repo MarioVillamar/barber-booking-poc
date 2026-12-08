@@ -37,6 +37,15 @@ class ContratoTest {
         var reset = post("/api/sesiones/"+a.path("id").asText()+"/reiniciar", "{}",200);
         assertEquals(a, reset);
     }
+    @Test void catalogoExponeAnticipoDelServicioEnControl() throws Exception {
+        var s = create("CONTROL","UNICO");
+        assertEquals("BASICO", s.at("/catalogo/0/codigo").asText());
+        assertEquals("10.00", s.at("/catalogo/0/precio").asText());
+        assertEquals("5.00", s.at("/catalogo/0/anticipo").asText());
+        assertEquals("35.00", s.at("/catalogo/1/precio").asText());
+        assertEquals("17.50", s.at("/catalogo/1/anticipo").asText());
+        assertEquals(90, s.at("/catalogo/1/duracionMinutos").asInt());
+    }
     String base(JsonNode s) { return "/api/sesiones/"+s.path("id").asText(); }
     JsonNode reserve(String b, String service, String time) throws Exception {
         return post(b+"/citas", "{\"clienteId\":\"cliente-a\",\"barberoId\":\"barbero-1\",\"servicio\":\""+service+"\",\"inicio\":\"2026-01-15T"+time+"\"}",200);

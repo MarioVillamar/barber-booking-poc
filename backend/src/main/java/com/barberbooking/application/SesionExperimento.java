@@ -127,7 +127,7 @@ public final class SesionExperimento {
     public synchronized Snapshot snapshot() {
         List<ServicioDto> catalogo=List.of(new ServicioBasico(),new ServicioPremium()).stream()
                 .map(s->new ServicioDto(s.codigo(),s.codigo().equals("BASICO")?"Básico":"Premium",
-                        s.precio().toPlainString(),s.duracion(),s.calcularPuntos())).toList();
+                        s.precio().toPlainString(),anticipo(s).toPlainString(),s.duracion(),s.calcularPuntos())).toList();
         var clientesDto=clientes.values().stream().map(c->new ClienteDto(c.id(),c.nombre(),
                 c.fidelizacion().puntos(),c.fidelizacion().recompensas())).toList();
         var citasDto=citas.values().stream().map(c->new CitaDto(c.id(),c.clienteId(),c.barberoId(),

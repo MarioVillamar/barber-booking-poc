@@ -96,6 +96,8 @@ Con API y Vite iniciados (ver Inicio rápido) y reiniciado el backend tras actua
 
 El ambiente elegido se recuerda en el navegador (`barberbooking.ambiente`) y cada uno guarda su propia sesión (`barberbooking.sesion`, `barberbooking.sesion.control`).
 
+Solo en Control, al elegir un servicio nuevo en «Cambiar servicio» la app muestra cuánto falta por pagar (anticipo y total del servicio, que da el backend en `catalogo[].anticipo`, menos lo ya pagado) y ofrece «Pagar anticipo y cambiar» / «Pagar todo y cambiar»; Experimento no lo muestra.
+
 **Evidencia del escritor (cambio CONTROL/selector, commit 9fa2b38; fuente `.tools/env-check/handoff.md`):** backend 53 pruebas, 0 fallos; frontend 31 pruebas; 14 flujos HTTP; 7 grupos de navegador; diferencial de 658 eventos sin diferencias inesperadas (470 idénticos, 188 de CONTROL con salida idéntica salvo fidelización). Verificación independiente S1/S2: PASS (`.tools/env-check/verifier-*`): reejecutó backend 53 pruebas, frontend 31 y build, flujo de navegador en ambos ambientes y sondas HTTP dirigidas; inspeccionó el diferencial y los 14 flujos HTTP. Observación menor: tras cambiar de ambiente con teclado el foco vuelve al inicio de la página. Revisión nativa aprobada (`review-47749508608f5286`).
 
 ## CONTROL y modos específicos

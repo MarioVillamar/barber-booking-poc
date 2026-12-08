@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dinero, fechaLarga, hora, nombreServicio } from './format';
+import { dinero, faltante, fechaLarga, hora, nombreServicio } from './format';
 import type { Cita, Servicio } from './types';
 
 const ESTADOS: Record<string, string> = {
@@ -19,22 +19,23 @@ interface MisCitasProps {
   catalogo: Servicio[];
   ocupado: boolean;
   acciones: AccionesCita;
+  mostrarFaltante?: boolean;
 }
 
-export function MisCitas({ citas, catalogo, ocupado, acciones }: MisCitasProps) {
+export function MisCitas({ citas, catalogo, ocupado, acciones, mostrarFaltante = false }: MisCitasProps) {
   return (
     <section aria-labelledby="t-citas" className="tarjeta">
       <h2 id="t-citas">Mis citas</h2>
       {citas.length === 0
         ? <p className="vacio">Aún no tienes citas. Reserva tu primer turno.</p>
-        : <div className="citas">{citas.map((c) => <CitaCard key={c.id} cita={c} catalogo={catalogo} ocupado={ocupado} acciones={acciones} />)}</div>}
+        : <div className="citas">{citas.map((c) => <CitaCard key={c.id} cita={c} catalogo={catalogo} ocupado={ocupado} acciones={acciones} mostrarFaltante={mostrarFaltante} />)}</div>}
     </section>
   );
 }
 
-interface CitaCardProps { cita: Cita; catalogo: Servicio[]; ocupado: boolean; acciones: AccionesCita }
+interface CitaCardProps { cita: Cita; catalogo: Servicio[]; ocupado: boolean; acciones: AccionesCita; mostrarFaltante: boolean }
 
-function CitaCard({ cita, catalogo, ocupado, acciones }: CitaCardProps) {
+function CitaCard({ cita, catalogo, ocupado, acciones, mostrarFaltante }: CitaCardProps) {
   const [cambiando, setCambiando] = useState(false);
   const titulo = `titulo-${cita.id}`;
   return (
@@ -65,7 +66,7 @@ function CitaCard({ cita, catalogo, ocupado, acciones }: CitaCardProps) {
             <button type="button" className="secundario" aria-expanded={cambiando} disabled={ocupado} onClick={() => setCambiando(!cambiando)}>Cambiar servicio</button>
           </div>
           {cambiando && (
-            <CambiarServicio cita={cita} catalogo={catalogo} ocupado={ocupado}
+            <CambiarServicio cita={cita} catalogo={catalogo} ocupado={ocupado} mostrarFaltante={mostrarFaltante}
               onCambiar={async (servicio, extra) => { if (await acciones.cambiarServicio(cita, servicio, extra)) setCambiando(false); }}
               onCerrar={() => setCambiando(false)} />
           )}
@@ -84,14 +85,17 @@ function Importe({ nombre, valor }: { nombre: string; valor: string }) {
 }
 
 interface CambiarServicioProps {
-  cita: Cita; catalogo: Servicio[]; ocupado: boolean;
+  cita: Cita; catalogo: Servicio[]; ocupado: boolean; mostrarFaltante: boolean;
   onCambiar: (servicio: string, pagoAdicional: string) => void;
   onCerrar: () => void;
 }
 
-function CambiarServicio({ cita, catalogo, ocupado, onCambiar, onCerrar }: CambiarServicioProps) {
+function CambiarServicio({ cita, catalogo, ocupado, mostrarFaltante, onCambiar, onCerrar }: CambiarServicioProps) {
   const [servicio, setServicio] = useState<string | null>(null);
   const [adicional, setAdicional] = useState('');
+  const destino = mostrarFaltante ? catalogo.find((s) => s.codigo === servicio) : undefined;
+  const faltaAnticipo = destino ? faltante(destino.anticipo, cita.totalPagado) : '';
+  const faltaCompleto = destino ? faltante(destino.precio, cita.totalPagado) : '';
   return (
     <form className="panel-cambio" onSubmit={(e) => { e.preventDefault(); if (servicio) onCambiar(servicio, adicional.trim()); }}>
       <fieldset disabled={ocupado}>
@@ -102,6 +106,16 @@ function CambiarServicio({ cita, catalogo, ocupado, onCambiar, onCerrar }: Cambi
             <span>{s.nombre} · <span className="cifra">{dinero(s.precio)}</span> · <span className="cifra">{s.duracionMinutos} min</span></span>
           </label>
         ))}
+        {destino && (
+          <div className="faltante">
+            <p>Para cubrir el anticipo de {destino.nombre} te faltan <strong className="cifra">{dinero(faltaAnticipo)}</strong></p>
+            <p>Para pagarlo completo te faltan <strong className="cifra">{dinero(faltaCompleto)}</strong></p>
+            <div className="botones">
+              <button type="button" className="primario" onClick={() => onCambiar(destino.codigo, faltaAnticipo)}>Pagar anticipo y cambiar ({dinero(faltaAnticipo)})</button>
+              <button type="button" className="primario" onClick={() => onCambiar(destino.codigo, faltaCompleto)}>Pagar todo y cambiar ({dinero(faltaCompleto)})</button>
+            </div>
+          </div>
+        )}
         <label className="campo">Pago adicional (opcional)
           <input type="text" inputMode="decimal" placeholder="0.00" value={adicional} onChange={(e) => setAdicional(e.target.value)} />
         </label>
